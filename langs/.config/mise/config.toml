@@ -1,0 +1,14 @@
+# Global toolchains: what `mise install` (run by install.sh) puts into
+# ~/.langs/mise. A project pins its own versions in its mise.toml;
+# `mise use node@22` writes one.
+[tools]
+node = "lts"   # also what mason needs for npm-based language servers
+go = "latest"
+python = "3.13"
+uv = "latest"
+
+[settings]
+# python: prebuilt binaries instead of compiling from source
+python.compile = false
+# don't ask before trusting ~/.config/mise; projects still ask once
+trusted_config_paths = ["~/.config/mise"]

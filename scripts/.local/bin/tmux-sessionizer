@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Pick a project (or an open session) with fzf and switch to its tmux
+# session, creating it on first use: one session per project, named after
+# the directory. Bound to prefix f; also works from a plain terminal.
+#
+#   tmux-sessionizer            pick
+#   tmux-sessionizer <dir>      go straight to <dir>'s session
+#
+# Where projects are looked for: TMUX_PROJECT_ROOTS (colon-separated),
+# default ~/src:~/work:~/projects, plus git repos two levels deep, plus ~/.dotfiles.
+set -euo pipefail
+
+roots=${TMUX_PROJECT_ROOTS:-$HOME/src:$HOME/work:$HOME/projects}
+
+candidates() {
+    tmux list-sessions -F '#{session_name}	(session)' 2>/dev/null || true
+    local root
+    IFS=: read -ra dirs <<<"$roots"
+    for root in "${dirs[@]}"; do
+        [ -d "$root" ] && find "$root" -mindepth 2 -maxdepth 3 -type d -name .git -prune -printf '%h\n' 2>/dev/null
+        [ -d "$root" ] && find "$root" -mindepth 1 -maxdepth 1 -type d 2>/dev/null
+    done | sort -u
+    echo "$HOME/.dotfiles"
+}
+
+if [ $# -gt 0 ]; then
+    pick=$1
+else
+    pick=$(candidates | awk '!seen[$0]++' | sed "s|^$HOME|~|" \
+        | fzf --prompt 'session> ' --delimiter '\t' --with-nth 1 --reverse) || exit 0
+    pick=${pick%%	*}
+    pick=${pick/#\~/$HOME}
+fi
+
+if [ -d "$pick" ]; then
+    name=$(basename "$pick" | tr '.:' '__')
+    dir=$pick
+else
+    name=$pick
+    dir=$HOME
+fi
+
+if ! tmux has-session -t "=$name" 2>/dev/null; then
+    tmux new-session -ds "$name" -c "$dir"
+fi
+if [ -n "${TMUX:-}" ]; then
+    tmux switch-client -t "=$name"
+else
+    tmux attach-session -t "=$name"
+fi

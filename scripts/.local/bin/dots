@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Day-to-day front end for ~/.dotfiles.
+#
+#   dots install     ./install.sh: packages, tools, links, toolchains, nvim
+#   dots link        links + release tools only (no sudo)
+#   dots doctor      read-only health check
+#   dots outdated    pinned release tools vs. upstream
+#   dots update      git pull --ff-only, then `dots link`
+#   dots reload      push changed configs into running programs (tmux)
+#   dots edit        open the repo in nvim
+#   dots status      git status of the repo
+set -euo pipefail
+
+DOTS_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)
+
+usage() { sed -n '4,12p' "$0" | sed 's/^# \{0,1\}//'; }
+
+reload() {
+    if tmux list-sessions >/dev/null 2>&1; then
+        tmux source-file "$HOME/.config/tmux/tmux.conf" && echo "tmux: reloaded"
+    fi
+    echo "bash: open shells pick up changes with 'exec bash'"
+}
+
+case "${1:-}" in
+    install)  shift; exec "$DOTS_DIR/install.sh" "$@" ;;
+    link)     exec "$DOTS_DIR/install.sh" --link ;;
+    doctor)   exec "$DOTS_DIR/install.sh" --doctor ;;
+    outdated) exec "$DOTS_DIR/install.sh" --outdated ;;
+    update)
+        git -C "$DOTS_DIR" pull --ff-only
+        exec "$DOTS_DIR/install.sh" --link ;;
+    reload)   reload ;;
+    edit)     cd "$DOTS_DIR" && exec "${EDITOR:-nvim}" . ;;
+    status)   exec git -C "$DOTS_DIR" status -sb ;;
+    -h|--help|help|'') usage ;;
+    *) usage >&2; exit 1 ;;
+esac

@@ -1,0 +1,55 @@
+# Identity (user.name, user.email) is machine-local, in ~/.config/git/local,
+# so it isn't published with this repo.
+[include]
+	path = local
+
+[core]
+	editor = nvim
+[init]
+	defaultBranch = main
+[status]
+	short = true
+	branch = true
+[commit]
+	verbose = true
+[diff]
+	algorithm = histogram
+	colorMoved = default
+	mnemonicPrefix = true
+	renames = true
+[merge]
+	conflictStyle = zdiff3
+[rerere]
+	enabled = true
+	autoUpdate = true
+[fetch]
+	prune = true
+	pruneTags = true
+[pull]
+	rebase = true
+[rebase]
+	autoStash = true
+	autoSquash = true
+	updateRefs = true
+[push]
+	autoSetupRemote = true
+	followTags = true
+[branch]
+	sort = -committerdate
+[tag]
+	sort = version:refname
+[help]
+	autocorrect = prompt
+
+[diff "lua"]
+	xfuncname = "^[[:space:]]*((local[[:space:]]+)?function.*)$"
+
+[alias]
+	st = status
+	co = switch
+	br = branch
+	lg = log --graph --format='%C(auto)%h%d %s %C(dim)%an, %ar%C(reset)'
+	last = log -1 --stat
+	amend = commit --amend --no-edit
+	undo = reset --soft HEAD~1
+	unstage = restore --staged
