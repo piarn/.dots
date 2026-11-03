@@ -11,6 +11,13 @@ if not vim.uv.fs_stat(lazypath) then
     vim.api.nvim_echo({ { "Failed to clone lazy.nvim:\n" .. out, "ErrorMsg" } }, true, {})
     return
   end
+  -- the commit lazy-lock.json pins, or a new machine starts on today's stable
+  -- and rewrites the lock
+  local ok, lock = pcall(function()
+    return vim.json.decode(table.concat(vim.fn.readfile(vim.fn.stdpath("config") .. "/lazy-lock.json"), "\n"))
+  end)
+  local commit = ok and lock["lazy.nvim"] and lock["lazy.nvim"].commit
+  if commit then vim.fn.system({ "git", "-C", lazypath, "checkout", "-q", commit }) end
 end
 vim.opt.rtp:prepend(lazypath)
 
