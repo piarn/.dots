@@ -7,6 +7,7 @@ go = "1.27.3"
 python = "3.13.18"
 uv = "0.13.6"
 lua = "5.4.9"
+nim = "2.2.12"    # with nimble; its packages go to NIMBLE_DIR
 golangci-lint = "2.15.0"
 grpcurl = "1.9.4"
 "go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
