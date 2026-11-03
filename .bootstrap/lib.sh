@@ -1,7 +1,10 @@
 # shellcheck shell=bash
-# Shared by install.sh and scripts/.local/bin/dots: output, portage, pinned
-# GitHub release tools, and the symlink farm (a small stow replacement, so a
-# bare machine needs nothing but bash and coreutils to link the configs).
+# Shared by install.sh, ~/.rice/install.sh and scripts/.local/bin/dots: output,
+# pinned GitHub release tools, and the symlink farm (a small stow replacement, so
+# a bare machine needs nothing but bash and coreutils to link the configs).
+#
+# Written for bash 3.2 and BSD userland, so a stock Mac can run it: no mapfile,
+# no find -printf, no stat -c, no install -D.
 
 DOTS_DIR=${DOTS_DIR:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"}
 BOOTSTRAP_DIR="$DOTS_DIR/.bootstrap"
@@ -23,91 +26,32 @@ ok()   { printf '  ok    %s\n' "$*"; }
 bad()  { printf '  FAIL  %s\n' "$*"; DOCTOR_FAILS=$((DOCTOR_FAILS + 1)); }
 meh()  { printf '  warn  %s\n' "$*"; DOCTOR_WARNS=$((DOCTOR_WARNS + 1)); }
 
-# ---------------------------------------------------------------- portage
-#
-# Packages live in one portage set, .bootstrap/portage/sets/dotfiles, copied
-# to /etc/portage/sets/dotfiles. `emerge --noreplace @dotfiles` records the
-# set (not each package) in the world file, so deleting a line from the set
-# and running `emerge --depclean` removes that package again.
-
-PORTAGE_SRC="$BOOTSTRAP_DIR/portage"
-PORTAGE_FILES=(
-    "sets/dotfiles:/etc/portage/sets/dotfiles"
-)
-
-# The set's atoms, without comments or blank lines.
-set_atoms() {
-    sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PORTAGE_SRC/sets/dotfiles"
-}
-
-# Atoms from the set that aren't installed. portageq reads the vdb, no root.
-missing_atoms() {
-    local atom
-    while read -r atom; do
-        portageq has_version / "$atom" 2>/dev/null || echo "$atom"
-    done < <(set_atoms)
-}
-
-# The /etc/portage files that differ from the repo's copies, one "src:dst"
-# per line.
-stale_portage_files() {
-    local entry
-    for entry in "${PORTAGE_FILES[@]}"; do
-        cmp -s "$PORTAGE_SRC/${entry%%:*}" "${entry#*:}" || echo "$entry"
-    done
-}
-
-install_portage_files() {
-    local entry stale=()
-    mapfile -t stale < <(stale_portage_files)
-    [ ${#stale[@]} -gt 0 ] || return 0
-    for entry in "${stale[@]}"; do
-        say "writing ${entry#*:}"
-        sudo install -Dm644 "$PORTAGE_SRC/${entry%%:*}" "${entry#*:}"
-    done
-}
-
-# emerge keeps the user's EMERGE_DEFAULT_OPTS (--ask --verbose here), so the
-# merge list is shown and confirmed as usual. With snapper set up for /, the
-# merge runs inside a pre/post snapshot pair, like the `update` alias.
-install_packages() {
-    local missing=()
-    mapfile -t missing < <(missing_atoms)
-    if [ ${#missing[@]} -eq 0 ] && grep -qx '@dotfiles' /var/lib/portage/world_sets 2>/dev/null; then
-        say "@dotfiles already installed"
-        return
-    fi
-    [ ${#missing[@]} -eq 0 ] || say "emerging @dotfiles (missing: ${missing[*]})"
-    local cmd=(emerge --noreplace @dotfiles)
-    if command -v snapper >/dev/null 2>&1 && sudo snapper -c root get-config >/dev/null 2>&1; then
-        sudo snapper -c root create -d "dotfiles: emerge @dotfiles" --command "${cmd[*]}"
-    else
-        sudo "${cmd[@]}"
-    fi
-}
-
 # ---------------------------------------------------------------- releases
 #
-# Tools that aren't in the Gentoo tree (mise): the pinned release from
+# The one tool installed before anything else (mise): the pinned release from
 # GitHub, into ~/.local/bin. The pins are in install.sh's RELEASES; bumping one and
 # re-running install.sh upgrades it.
 
 case "$(uname -m)" in
-    x86_64)  RELEASE_TRIPLE=x86_64-unknown-linux-gnu; RELEASE_ARCH=x64 ;;
-    aarch64) RELEASE_TRIPLE=aarch64-unknown-linux-gnu; RELEASE_ARCH=arm64 ;;
-    *)       RELEASE_TRIPLE=""; RELEASE_ARCH="" ;;
+    x86_64 | amd64)  RELEASE_ARCH=x64 ;;
+    aarch64 | arm64) RELEASE_ARCH=arm64 ;;
+    *)               RELEASE_ARCH="" ;;
+esac
+case "$(uname -s)" in
+    Darwin) RELEASE_OS=macos ;;
+    *)      RELEASE_OS=linux ;;
 esac
 
 # release_field <spec> <n>: specs are "name|repo|tag|asset|binaries".
 release_field() { cut -d'|' -f"$2" <<<"$1"; }
 
-# The asset name with {tag}, {arch}, {triple} filled in.
+# The asset name with {tag}, {os}, {arch} filled in.
 release_asset() {
     local spec=$1 asset
     asset=$(release_field "$spec" 4)
     asset=${asset//\{tag\}/$(release_field "$spec" 3)}
+    asset=${asset//\{os\}/$RELEASE_OS}
     asset=${asset//\{arch\}/$RELEASE_ARCH}
-    asset=${asset//\{triple\}/$RELEASE_TRIPLE}
     echo "$asset"
 }
 
@@ -185,14 +129,14 @@ outdated_releases() {
 # already at a target is moved into $BACKUP_DIR first: the repo always wins
 # and nothing is lost.
 
-# package_files <pkg>: paths relative to the package, one per line.
+# package_files <dir>: paths relative to the package directory, one per line.
 package_files() {
-    (cd "$DOTS_DIR/$1" && find . \( -type f -o -type l \) ! -name '*.md' -printf '%P\n') | sort
+    (cd "$1" && find . \( -type f -o -type l \) ! -name '*.md' ! -name '*.lock' ! -name 'yazi-package.toml' | sed 's|^\./||') | sort
 }
 
-# link_state <pkg> <rel>: linked | missing | conflict
+# link_state <dir> <rel>: linked | missing | conflict
 link_state() {
-    local src="$DOTS_DIR/$1/$2" dst="$HOME/$2"
+    local src="$1/$2" dst="$HOME/$2"
     if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
         echo linked
     elif [ -e "$dst" ] || [ -L "$dst" ]; then
@@ -202,12 +146,12 @@ link_state() {
     fi
 }
 
+# link_package <dir>: the package at that absolute path, into $HOME.
 link_package() {
-    local pkg=$1 rel src dst
+    local dir=$1 rel dst
     while IFS= read -r rel; do
-        src="$DOTS_DIR/$pkg/$rel"
         dst="$HOME/$rel"
-        case $(link_state "$pkg" "$rel") in
+        case $(link_state "$dir" "$rel") in
             linked) continue ;;
             conflict)
                 mkdir -p "$BACKUP_DIR/$(dirname "$rel")"
@@ -216,31 +160,31 @@ link_package() {
                 ;;
         esac
         mkdir -p "$(dirname "$dst")"
-        ln -s "$src" "$dst"
+        ln -s "$dir/$rel" "$dst"
         echo "    linked ~/$rel"
-    done < <(package_files "$pkg")
+    done < <(package_files "$dir")
 }
 
-unlink_package() {
-    local pkg=$1 rel
-    while IFS= read -r rel; do
-        [ "$(link_state "$pkg" "$rel")" = linked ] && rm -f "$HOME/$rel"
-    done < <(package_files "$pkg")
-}
-
+# link_packages <root> <name...>
 link_packages() {
-    local pkg
+    local root=$1 pkg
+    shift
     for pkg; do
         say "linking $pkg"
-        link_package "$pkg"
+        link_package "$root/$pkg"
     done
 }
 
-# Links under $HOME pointing into this repo at files that no longer exist —
-# left behind when a file is removed or renamed in a package.
+# Links under $HOME pointing into a repo at files that no longer exist, left
+# behind when a file is removed or renamed in a package.
 dangling_links() {
-    find "$HOME" -maxdepth 1 -xtype l -lname "$DOTS_DIR/*" -printf '%p\n' 2>/dev/null
-    find "$HOME/.config" "$HOME/.local" -xtype l -lname "$DOTS_DIR/*" -printf '%p\n' 2>/dev/null
+    local root=$1 link
+    find "$HOME" -maxdepth 1 -type l -lname "$root/*" 2>/dev/null | while IFS= read -r link; do
+        [ -e "$link" ] || printf '%s\n' "$link"
+    done
+    find "$HOME/.config" "$HOME/.local/bin" "$HOME/.local/share" -type l -lname "$root/*" 2>/dev/null | while IFS= read -r link; do
+        [ -e "$link" ] || printf '%s\n' "$link"
+    done
     return 0
 }
 
@@ -249,5 +193,13 @@ prune_dangling_links() {
     while IFS= read -r link; do
         echo "    removed dangling ${link/#"$HOME"/\~}"
         rm -f -- "$link"
-    done < <(dangling_links)
+    done < <(dangling_links "$1")
 }
+
+# The seconds-since-epoch mtime of a file, GNU or BSD.
+file_mtime() {
+    stat -L -c %Y "$1" 2>/dev/null || stat -L -f %m "$1" 2>/dev/null || echo 0
+}
+
+# shellcheck source=.bootstrap/platform.sh
+. "$BOOTSTRAP_DIR/platform.sh"

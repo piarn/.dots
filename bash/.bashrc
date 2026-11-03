@@ -1,10 +1,10 @@
 # Interactive bash.
 [[ $- == *i* ]] || return
 
-# A terminal opened inside the desktop isn't a login shell, but inherits the
-# environment from the one that started sway; anything else loads it here.
-# shellcheck source=.config/bash/env.sh
-[ "${DOTS_ENV:-}" = 1 ] || . "$HOME/.config/bash/env.sh"
+# A terminal opened inside a desktop isn't a login shell. It may have inherited
+# the environment from the shell that started the desktop; anything else loads it.
+# shellcheck source=/dev/null
+[ "${DOTS_ENV:-}" = 1 ] || . "$HOME/.config/shell/env.sh"
 
 HISTFILE="$HOME/.local/state/bash_history"
 HISTSIZE=50000
@@ -13,13 +13,10 @@ HISTCONTROL=ignoreboth:erasedups
 shopt -s histappend checkwinsize
 [ -d "${HISTFILE%/*}" ] || mkdir -p "${HISTFILE%/*}"
 
-# Kept fast: nothing here starts a process. mise needs no hook, its shims
-# (on PATH via environment.d) pick a project's mise.toml at each run.
-
-# fzf: Ctrl-R history, Ctrl-T files, Alt-C directories
-[ -r /usr/share/fzf/key-bindings.bash ] && . /usr/share/fzf/key-bindings.bash
-
-alias ls='ls --color=auto'
-alias grep='grep --color=auto'
-alias v=nvim
-alias update='sudo snapper -c root create -d "emerge @world" --command "emerge -avuDN @world"'
+# shellcheck source=/dev/null
+. "$HOME/.config/shell/rc.sh"
+__dots_source_fzf bash
+unset -f __dots_source_fzf
+if declare -F __z_hook >/dev/null; then
+    PROMPT_COMMAND="__z_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+fi

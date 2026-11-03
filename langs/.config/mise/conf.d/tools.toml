@@ -1,0 +1,19 @@
+# The terminal's tools at exact versions, the same on every distro, macOS and WSL.
+# install.sh links their commands into ~/.local/bin, so nothing a distro ships or
+# upgrades can change them. To move one: edit it here, then `dots link`.
+# nvim stays on 0.11: the plugin config targets nvim-treesitter's master branch.
+[tools]
+neovim = "0.11.7"
+tmux = "3.6a"
+fzf = "0.74.4"
+ripgrep = "15.2.0"
+fd = "10.5.0"
+jq = "1.8.2"
+yq = "4.50.1"
+# The musl build: the default one needs glibc 2.39, too new for Debian 12 and RHEL 9
+"github:sxyazi/yazi" = { version = "26.9.1", platforms = { linux-x64 = { asset_pattern = "yazi-x86_64-unknown-linux-musl.zip" }, linux-arm64 = { asset_pattern = "yazi-aarch64-unknown-linux-musl.zip" } } }
+zoxide = "0.10.0"
+btop = "1.4.7"
+bat = "0.26.1"
+"github:ouch-org/ouch" = "0.8.3"
+dust = "1.2.3"

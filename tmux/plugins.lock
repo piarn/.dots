@@ -1,0 +1,6 @@
+# name  repository  commit. install.sh puts each plugin at exactly this commit.
+tpm https://github.com/tmux-plugins/tpm e261deb1b47614eed3400089ce7197dc68acc4eb
+vim-tmux-navigator https://github.com/christoomey/vim-tmux-navigator e41c431a0c7b7388ae7ba341f01a0d217eb3a432
+tmux-yank https://github.com/tmux-plugins/tmux-yank acfd36e4fcba99f8310a7dfb432111c242fe7392
+tmux-floax https://github.com/omerxx/tmux-floax 133f526793d90d2caa323c47687dd5544a2c704b
+tmux-resurrect https://github.com/tmux-plugins/tmux-resurrect cff343cf9e81983d3da0c8562b01616f12e8d548

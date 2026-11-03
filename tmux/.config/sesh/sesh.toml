@@ -1,0 +1,2 @@
+# floax's floating session isn't one you'd jump to
+blacklist = ["scratch"]

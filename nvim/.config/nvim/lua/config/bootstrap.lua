@@ -16,6 +16,7 @@ local function mason_packages()
     table.insert(pkgs, map[server] or server)
   end
   vim.list_extend(pkgs, tools.formatters)
+  vim.list_extend(pkgs, tools.linters)
   return pkgs
 end
 
@@ -38,17 +39,20 @@ function M.run()
     elseif not pkg:is_installed() then
       log("    mason: installing " .. name)
       pending[name] = pkg
-      pkg:install()
+      pkg:install({ version = tools.versions[name] })
     end
   end
   -- finished = installed, or no longer installing (failed); the grace
   -- period covers installs that haven't started yet
   vim.wait(600000, function()
     for name, pkg in pairs(pending) do
-      if pkg:is_installed() then
+      -- is_installed() can already be true while the install is still running
+      if pkg:is_installing() then
+        -- keep waiting
+      elseif pkg:is_installed() then
         log("    mason: " .. name .. " ok")
         pending[name] = nil
-      elseif vim.uv.now() - started > 5000 and not pkg:is_installing() then
+      elseif vim.uv.now() - started > 5000 then
         log("    mason: " .. name .. " FAILED (:Mason for the log)")
         pending[name] = nil
       end

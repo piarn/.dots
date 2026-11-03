@@ -34,12 +34,11 @@ map("n", "<S-l>", "<cmd>bnext<cr>", { desc = "Next buffer" })
 map("n", "<leader>bd", "<cmd>bdelete<cr>", { desc = "Delete buffer" })
 map("n", "<leader>bo", "<cmd>%bdelete|edit#|bdelete#<cr>", { desc = "Delete other buffers" })
 
--- windows: Alt-hjkl, crossing into tmux panes at the edge
-local nav = require("config.navigate")
-map({ "n", "t" }, "<M-h>", function() nav.go("h") end, { desc = "Window left" })
-map({ "n", "t" }, "<M-j>", function() nav.go("j") end, { desc = "Window down" })
-map({ "n", "t" }, "<M-k>", function() nav.go("k") end, { desc = "Window up" })
-map({ "n", "t" }, "<M-l>", function() nav.go("l") end, { desc = "Window right" })
+-- windows: Ctrl-hjkl, crossing into tmux panes at the edge (vim-tmux-navigator)
+map({ "n", "t" }, "<C-h>", "<cmd>TmuxNavigateLeft<cr>", { desc = "Window left" })
+map({ "n", "t" }, "<C-j>", "<cmd>TmuxNavigateDown<cr>", { desc = "Window down" })
+map({ "n", "t" }, "<C-k>", "<cmd>TmuxNavigateUp<cr>", { desc = "Window up" })
+map({ "n", "t" }, "<C-l>", "<cmd>TmuxNavigateRight<cr>", { desc = "Window right" })
 
 -- quickfix
 map("n", "]q", "<cmd>cnext<cr>", { desc = "Next quickfix" })

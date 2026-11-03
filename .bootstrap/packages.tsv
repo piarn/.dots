@@ -1,0 +1,41 @@
+# System packages the terminal side expects, per package manager. One row per tool:
+#
+#   group  tool  gentoo  apt  dnf  pacman  zypper  brew
+#
+# tool    the command that proves it's installed
+# -       no package there
+#
+# Only what can't be pinned belongs here: base tools every distro supplies, and
+# optional ones mise doesn't carry. Everything mise can supply is pinned to an
+# exact version in langs/.config/mise, and comes from there on every system.
+#
+# Several packages for one tool are comma-separated; a|b means whichever exists.
+# Groups: core and tools make up the terminal profile. net, debug, containers and
+# media are opt-in (install.sh --with net,debug). gentoo is added on Portage.
+core	cmp	-	diffutils	diffutils	diffutils	diffutils	-
+core	git	dev-vcs/git	git	git	git	git	git
+core	curl	net-misc/curl	curl	curl	curl	curl	-
+core	unzip	app-arch/unzip	unzip	unzip	unzip	unzip	-
+core	make	-	build-essential	gcc,make	base-devel	gcc,make	-
+core	python3	-	python3	python3	python	python313	-
+tools	pdftoppm	app-text/poppler	poppler-utils	poppler-utils	poppler	poppler-tools	poppler
+net	dig	net-dns/bind	bind9-dnsutils	bind-utils	bind	bind-utils	bind
+net	whois	net-misc/whois	whois	whois	whois	whois	whois
+net	mtr	net-analyzer/mtr	mtr-tiny	mtr	mtr	mtr	mtr
+net	traceroute	net-analyzer/traceroute	traceroute	traceroute	traceroute	traceroute	-
+net	nmap	net-analyzer/nmap	nmap	nmap	nmap	nmap	nmap
+net	iperf3	net-misc/iperf	iperf3	iperf3	iperf3	iperf	iperf3
+net	ethtool	sys-apps/ethtool	ethtool	ethtool	ethtool	ethtool	-
+net	nc	net-analyzer/openbsd-netcat	netcat-openbsd	netcat	openbsd-netcat	netcat-openbsd	-
+net	wg	net-vpn/wireguard-tools	wireguard-tools	wireguard-tools	wireguard-tools	wireguard-tools	wireguard-tools
+net	tshark	net-analyzer/wireshark	tshark	wireshark-cli	wireshark-cli	wireshark	wireshark
+net	tcpdump	net-analyzer/tcpdump	tcpdump	tcpdump	tcpdump	tcpdump	tcpdump
+net	termshark	net-analyzer/termshark	termshark	-	termshark	-	termshark
+debug	lsof	sys-process/lsof	lsof	lsof	lsof	lsof	-
+debug	strace	dev-debug/strace	strace	strace	strace	strace	-
+debug	perf	dev-util/perf	linux-perf|linux-tools-generic	perf	perf	perf	-
+containers	podman	app-containers/podman	podman	podman	podman	podman	podman
+media	pulsemixer	media-sound/pulsemixer	pulsemixer	-	pulsemixer	-	-
+media	mpv	media-video/mpv	mpv	mpv	mpv	mpv	mpv
+media	bluetui	net-wireless/bluetui	-	-	bluetui	-	-
+gentoo	wl-copy	gui-apps/wl-clipboard	-	-	-	-	-

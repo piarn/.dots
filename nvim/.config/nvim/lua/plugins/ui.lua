@@ -1,5 +1,17 @@
 return {
   {
+    -- loads first so nothing draws in the default colors; catppuccin caches
+    -- its compiled highlights, so this costs little at startup
+    "catppuccin/nvim",
+    name = "catppuccin",
+    lazy = false,
+    priority = 1000,
+    config = function()
+      require("catppuccin").setup({ flavour = "mocha" })
+      vim.cmd.colorscheme("catppuccin")
+    end,
+  },
+  {
     -- press <leader> (or g, z, ", ...) and wait: every key that follows,
     -- with its description
     "folke/which-key.nvim",

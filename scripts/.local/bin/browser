@@ -1,0 +1,25 @@
+#!/bin/sh
+# Opens a URL in the system's browser, or with no URL just opens a browser. Used
+# for tmux's Ctrl+click (tmux scripts/open-url.sh) and the desktop's $mod+b.
+if [ $# -gt 0 ]; then
+    case "$(uname -s)" in
+        Darwin) exec open "$@" ;;
+    esac
+    if grep -qi microsoft /proc/version 2>/dev/null; then
+        command -v wslview >/dev/null 2>&1 && exec wslview "$@"
+        exec /mnt/c/Windows/System32/cmd.exe /c start "" "$@"
+    fi
+    exec xdg-open "$@"
+fi
+
+case "$(uname -s)" in
+    Darwin) exec open -a Safari ;;
+esac
+for b in librewolf-bin librewolf firefox chromium google-chrome; do
+    command -v "$b" >/dev/null 2>&1 && exec "$b"
+done
+for app in io.gitlab.librewolf-community org.mozilla.firefox; do
+    flatpak info "$app" >/dev/null 2>&1 && exec flatpak run "$app"
+done
+echo "browser: no browser found" >&2
+exit 1

@@ -1,15 +1,15 @@
-# Login shells (a TTY, ssh): load the session environment once, start the
-# desktop on tty1, otherwise carry on as an interactive shell.
+# Login shells (a TTY, ssh): load the session environment once, let installed
+# extras act on the login, otherwise carry on as an interactive shell.
 
-# shellcheck source=.config/bash/env.sh
-. "$HOME/.config/bash/env.sh"
+# shellcheck source=/dev/null
+. "$HOME/.config/shell/env.sh"
 
-# The desktop's own launch lives in ~/.rice once that exists; until then,
-# tty1 starts sway as before.
-if [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$(tty)" = /dev/tty1 ] && command -v sway >/dev/null 2>&1; then
-    export XDG_CURRENT_DESKTOP=sway
-    exec sway
-fi
+# ~/.rice puts its desktop launch here, so a terminal-only machine has none.
+for __f in "$HOME"/.config/shell/profile.d/*.sh; do
+    # shellcheck source=/dev/null
+    [ -r "$__f" ] && . "$__f"
+done
+unset __f
 
 # shellcheck source=.bashrc
 [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"

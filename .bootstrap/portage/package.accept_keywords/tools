@@ -1,0 +1,6 @@
+net-analyzer/termshark ~amd64
+app-misc/yazi ~amd64
+app-shells/zoxide ~amd64
+app-arch/ouch ~amd64
+net-wireless/bluetui ~amd64
+dev-libs/jemalloc ~amd64
