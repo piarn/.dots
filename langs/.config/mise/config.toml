@@ -12,7 +12,7 @@ golangci-lint = "2.15.0"
 grpcurl = "1.9.4"
 "go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
 "go:github.com/joshmedeski/sesh/v2" = "2.34.0"
-"go:github.com/showwin/speedtest-go" = "latest"
+"go:github.com/showwin/speedtest-go" = "1.8.3"
 
 [settings]
 # python: prebuilt binaries instead of compiling from source

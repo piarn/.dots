@@ -3,7 +3,7 @@
 Vim's mode model for tmux: every client is in TMUX, SCROLL or SHELL, the
 current mode shows on the status bar, and Escape is how you leave a mode.
 
-Load it after TPM's `run`, so its copy-mode bindings win over tmux-yank's:
+Load it after anything else that binds copy-mode keys, so its bindings win:
 
 ```tmux
 set -g prefix Space
@@ -78,7 +78,7 @@ TMUX, after the leader:
   `f`, `o`, …) still works and also returns to TMUX
 
 SCROLL is tmux's copy-mode with vi keys: `v` select, `V` line, `C-v` block,
-`y` yank to the system clipboard (via tmux-yank).
+`y` yank to the system clipboard (tmux's `copy-command`, set in tmux.conf).
 
 ## Options
 

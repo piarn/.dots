@@ -1,2 +1,2 @@
-# floax's floating session isn't one you'd jump to
+# the floating shell's session (tmux `f`) isn't one you'd jump to
 blacklist = ["scratch"]

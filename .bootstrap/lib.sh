@@ -42,8 +42,18 @@ case "$(uname -s)" in
     *)      RELEASE_OS=linux ;;
 esac
 
-# release_field <spec> <n>: specs are "name|repo|tag|asset|binaries".
+# release_field <spec> <n>: specs are "name|repo|tag|asset|binaries|sha256s",
+# sha256s being os-arch=hash pairs, comma-separated.
 release_field() { cut -d'|' -f"$2" <<<"$1"; }
+
+# The pinned SHA-256 of this platform's asset, or nothing.
+release_sha256() {
+    release_field "$1" 6 | tr ',' '\n' | sed -n "s/^$RELEASE_OS-$RELEASE_ARCH=//p"
+}
+
+file_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
 
 # The asset name with {tag}, {os}, {arch} filled in.
 release_asset() {
@@ -83,12 +93,17 @@ install_release() {
     rm -rf "$tmp"
 }
 
-# fetch_release <spec> <tmpdir>: download, unpack, install the binaries.
+# fetch_release <spec> <tmpdir>: download, check against the pinned hash,
+# unpack, install the binaries. No pinned hash for this platform, no install.
 fetch_release() {
-    local spec=$1 tmp=$2 asset url bin match
+    local spec=$1 tmp=$2 asset url bin match want have
     asset=$(release_asset "$spec")
     url="https://github.com/$(release_field "$spec" 2)/releases/download/$(release_field "$spec" 3)/$asset"
+    want=$(release_sha256 "$spec")
+    [ -n "$want" ] || { warn "no pinned sha256 for $asset (install.sh RELEASES); not installing it"; return 1; }
     curl -fsSL --retry 2 "$url" -o "$tmp/$asset" || { warn "couldn't download $url"; return 1; }
+    have=$(file_sha256 "$tmp/$asset")
+    [ "$have" = "$want" ] || { warn "$asset: sha256 $have, but $want is pinned; not installing it"; return 1; }
     case "$asset" in
         *.tar.gz) tar -xzf "$tmp/$asset" -C "$tmp" ;;
         *.zip)    unzip -q "$tmp/$asset" -d "$tmp" ;;
@@ -182,7 +197,7 @@ dangling_links() {
     find "$HOME" -maxdepth 1 -type l -lname "$root/*" 2>/dev/null | while IFS= read -r link; do
         [ -e "$link" ] || printf '%s\n' "$link"
     done
-    find "$HOME/.config" "$HOME/.local/bin" "$HOME/.local/share" -type l -lname "$root/*" 2>/dev/null | while IFS= read -r link; do
+    find "$HOME/.config" "$HOME/.local/bin" "$HOME/.local/share" "$HOME/.ssh" -type l -lname "$root/*" 2>/dev/null | while IFS= read -r link; do
         [ -e "$link" ] || printf '%s\n' "$link"
     done
     return 0

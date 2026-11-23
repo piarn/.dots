@@ -14,23 +14,17 @@ return {
       auto_install = true,
       highlight = { enable = true },
       indent = { enable = true },
-      incremental_selection = {
-        enable = true,
-        keymaps = {
-          init_selection = "<C-space>",
-          node_incremental = "<C-space>",
-          node_decremental = "<bs>",
-          scope_incremental = false,
-        },
-      },
-      -- selecting functions/classes as text objects is mini.ai's (af, ac;
-      -- plugins/editing.lua); these are the jumps
+      -- No incremental_selection: its Ctrl-Space never reaches nvim inside tmux
+      -- (tmux-layers takes it); flash's S selects a syntax node instead.
+      -- Selecting functions/classes as text objects is mini.ai's (af, ac;
+      -- plugins/editing.lua); these are the jumps. No ]c/[c: those stay diff
+      -- mode's next/previous change.
       textobjects = {
         move = {
           enable = true,
           set_jumps = true,
-          goto_next_start = { ["]f"] = "@function.outer", ["]c"] = "@class.outer", ["]a"] = "@parameter.inner" },
-          goto_previous_start = { ["[f"] = "@function.outer", ["[c"] = "@class.outer", ["[a"] = "@parameter.inner" },
+          goto_next_start = { ["]f"] = "@function.outer", ["]a"] = "@parameter.inner" },
+          goto_previous_start = { ["[f"] = "@function.outer", ["[a"] = "@parameter.inner" },
         },
       },
     },

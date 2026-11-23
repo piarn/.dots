@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# What bash and zsh share in an interactive shell. Kept fast: the one process it
-# starts is ssh-add, to check the agent is alive. mise needs no hook, its shims
-# (on PATH via environment.d) pick a project's mise.toml at each run.
+# What bash and zsh share in an interactive shell. Kept fast: it starts no
+# process, unless there's no ssh-agent yet. mise needs no hook, its shims (on
+# PATH via environment.d) pick a project's mise.toml at each run.
 
 # zoxide, by hand: `zoxide init` runs $(...) at startup and on every prompt.
 # This starts a process only when the directory changes, or on z/zi. Each shell's
@@ -29,39 +29,33 @@ fi
 
 # One ssh-agent per user, at a fixed socket, so every shell shares it and there's
 # always one running. An agent already provided (forwarded over ssh, a desktop
-# keyring, macOS) is left alone. ssh-add exits 2 only when it can't reach an agent.
+# keyring, macOS) is used instead. A socket that exists is trusted without asking
+# the agent (ssh-add would cost a process in every shell): if ssh ever says
+# "Connection refused" for the agent, the agent died; rm "$SSH_AUTH_SOCK" and open
+# a new shell.
 __dots_ssh_agent() {
+    [ -S "${SSH_AUTH_SOCK:-}" ] && return 0
     command -v ssh-agent >/dev/null 2>&1 || return 0
-    if [ -n "${SSH_AUTH_SOCK:-}" ]; then
-        ssh-add -l >/dev/null 2>&1
-        [ $? -eq 2 ] || return 0
-    fi
     export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-$HOME/.ssh}/ssh-agent.sock"
-    ssh-add -l >/dev/null 2>&1
-    [ $? -eq 2 ] || return 0
+    [ -S "$SSH_AUTH_SOCK" ] && return 0
     rm -f "$SSH_AUTH_SOCK"
     ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null
 }
 __dots_ssh_agent
 unset -f __dots_ssh_agent
 
-# fzf's Ctrl-R, Ctrl-T, Alt-C. Every distro files these somewhere else.
+# fzf's Ctrl-R, Ctrl-T, Alt-C, from the pinned fzf: `dots link` writes the
+# key-bindings part of `fzf --bash` / `fzf --zsh` to a file, so no process
+# starts here.
 # __dots_source_fzf <bash|zsh>
 __dots_source_fzf() {
-    local f
-    for f in \
-        "/usr/share/fzf/key-bindings.$1" \
-        "/usr/share/fzf/shell/key-bindings.$1" \
-        "/usr/share/doc/fzf/examples/key-bindings.$1" \
-        "/opt/homebrew/opt/fzf/shell/key-bindings.$1" \
-        "/usr/local/opt/fzf/shell/key-bindings.$1"; do
-        if [ -r "$f" ]; then
-            . "$f"
-            return 0
-        fi
-    done
-    # a mise-installed fzf carries them inside the binary; this one call is the
-    # price of not having a package
+    local f="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/fzf.$1"
+    if [ -r "$f" ]; then
+        # shellcheck source=/dev/null
+        . "$f"
+        return 0
+    fi
+    # not generated yet: ask fzf itself, at the price of one process
     command -v fzf >/dev/null 2>&1 && eval "$(fzf "--$1" 2>/dev/null)"
     return 0
 }
@@ -73,3 +67,8 @@ esac
 alias grep='grep --color=auto'
 alias v=nvim
 alias update='dots upgrade'
+
+# This machine only, never in the repo: what an installer wants to add to
+# ~/.bashrc goes here instead, so the link stays.
+# shellcheck source=/dev/null
+if [ -r "$HOME/.config/shell/local.sh" ]; then . "$HOME/.config/shell/local.sh"; fi

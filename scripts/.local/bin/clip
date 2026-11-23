@@ -1,0 +1,15 @@
+#!/bin/sh
+# Copies stdin to the system clipboard with whatever this session has. tmux's
+# copy-command (SCROLL's y, a mouse selection). tmux also hands every copy to the
+# terminal over OSC 52, so where there's no tool here (over ssh, a console) the
+# text is dropped quietly and the terminal still gets it.
+if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null 2>&1; then
+    exec wl-copy
+elif [ -n "${DISPLAY:-}" ] && command -v xclip >/dev/null 2>&1; then
+    exec xclip -selection clipboard -in
+elif command -v pbcopy >/dev/null 2>&1; then
+    exec pbcopy
+elif command -v clip.exe >/dev/null 2>&1; then
+    exec clip.exe
+fi
+cat >/dev/null

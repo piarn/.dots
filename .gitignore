@@ -1,3 +1,5 @@
 # machine-local, not shared
 tmux/.config/tmux/local.conf
 ssh/.ssh/config.local
+shell/.config/shell/local.sh
+git/.config/git/local

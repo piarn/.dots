@@ -24,7 +24,7 @@ return {
       lua = { "stylua" },
       sh = { "shfmt" },
       bash = { "shfmt" },
-      go = { "goimports", "gofmt" },
+      go = { "goimports" },   -- formats like gofmt as well
       json = { "jq" },
       python = { "ruff_organize_imports", "ruff_format" },
     },

@@ -39,9 +39,11 @@ DRY_RUN=0
 # shellcheck source=/dev/null
 [ -r "$CONF_FILE" ] && . "$CONF_FILE"
 
-# name|github repo|tag|asset ({tag} {os} {arch} filled in)|binaries
+# name|github repo|tag|asset ({tag} {os} {arch} filled in)|binaries|sha256 per os-arch
+# The hashes are the release's SHASUMS256.txt, checked before anything runs;
+# a new tag needs its new hashes.
 RELEASES=(
-    "mise|jdx/mise|v2026.10.23|mise-{tag}-{os}-{arch}.tar.gz|mise"
+    "mise|jdx/mise|v2026.10.23|mise-{tag}-{os}-{arch}.tar.gz|mise|linux-x64=4be3403954d8e8cdeba93bddd10212ae8ecb69ce549833041805a027b803d996,linux-arm64=4ae04207468000b50eb457610de80a0779b119ef32684e7489770934d36f9ad9,macos-x64=38f56451213155378580a205ffb39ffd516e1ae60a748631a000ada7cc0a9e49,macos-arm64=b9146f565a02c18dc117e63a9e59ec1cb5189d1602e2cc68b27c0322c2a5908d"
 )
 
 # --------------------------------------------------------------- steps
@@ -115,6 +117,26 @@ install_pinned_tools() {
         fi
     done
     hash -r 2>/dev/null || true
+    write_fzf_bindings
+}
+
+# fzf's shell key bindings, from the pinned fzf itself so they match its version.
+# Shells source these files (shell/.config/shell/rc.sh) instead of running fzf.
+# Only the key-bindings part of `fzf --bash`: its `**` completion part loops over
+# dozens of commands and starts grep, ~10 ms on every shell start.
+write_fzf_bindings() {
+    [ -x "$LOCAL_BIN/fzf" ] || return 0
+    local sh
+    mkdir -p "$STATE_DIR"
+    for sh in bash zsh; do
+        if "$LOCAL_BIN/fzf" "--$sh" >"$STATE_DIR/fzf.$sh.tmp" 2>/dev/null; then
+            sed "/^### end: key-bindings/q" "$STATE_DIR/fzf.$sh.tmp" >"$STATE_DIR/fzf.$sh"
+            rm -f "$STATE_DIR/fzf.$sh.tmp"
+        else
+            rm -f "$STATE_DIR/fzf.$sh.tmp"
+            warn "fzf --$sh failed; shells will ask fzf at each start"
+        fi
+    done
 }
 
 # Before linking. A config that's already here holds this machine's hosts, so it
@@ -172,11 +194,13 @@ install_toolchains() {
     mise install --yes || warn "mise install failed; run it again later"
 }
 
-# TPM and the plugins tmux.conf lists, into ~/.config/tmux/plugins, each at the
-# commit in tmux/plugins.lock. TPM only loads them, it never picks a version.
+# The plugins in tmux/plugins.lock, into ~/.config/tmux/plugins, each at its
+# commit. tmux.conf calls their scripts itself; there's no plugin manager.
+# A clone the lock no longer lists is removed. The local plugins (tmux-layers,
+# tmux-sessionizer) are linked files with no .git, so they're never touched.
 install_tmux_plugins() {
     command -v git >/dev/null 2>&1 || { warn "git isn't installed; skipping tmux plugins"; return 0; }
-    local dir="$HOME/.config/tmux/plugins" name url commit
+    local dir="$HOME/.config/tmux/plugins" lock="$DOTS_DIR/tmux/plugins.lock" name url commit clone
     say "tmux: plugins"
     while read -r name url commit; do
         case $name in '' | '#'*) continue ;; esac
@@ -186,7 +210,15 @@ install_tmux_plugins() {
         [ "$(git -C "$dir/$name" rev-parse HEAD 2>/dev/null)" = "$commit" ] && continue
         git -C "$dir/$name" fetch -q origin 2>/dev/null || true
         git -C "$dir/$name" checkout -q "$commit" || warn "$name: couldn't check out $commit"
-    done <"$DOTS_DIR/tmux/plugins.lock"
+    done <"$lock"
+    for clone in "$dir"/*/.git; do
+        [ -d "$clone" ] || continue
+        clone=${clone%/.git}
+        name=${clone##*/}
+        grep -q "^$name " "$lock" && continue
+        rm -rf "$clone"
+        echo "    removed $name (not in tmux/plugins.lock)"
+    done
 }
 
 # Plugins, treesitter parsers and mason tools, so the first real launch
@@ -256,6 +288,8 @@ doctor() {
         esac
     done
     if [ -z "$broken" ]; then ok "all of them run"; else bad "won't run on this system:$broken"; fi
+    if [ -r "$STATE_DIR/fzf.bash" ] && [ "$STATE_DIR/fzf.bash" -nt "$LOCAL_BIN/fzf" ]; then ok "fzf key bindings from the pinned fzf"
+    else meh "fzf key bindings not generated from the pinned fzf (dots link)"; fi
     if [ "$PM" = portage ]; then
         local tmp
         tmp=$(mktemp)
@@ -316,9 +350,14 @@ doctor() {
         || meh "toolchain dirs outside ~/.langs: ${stray[*]}"
 
     echo "git"
-    git config --global --includes user.email >/dev/null 2>&1 \
-        && ok "identity: $(git config --global --includes user.name) <$(git config --global --includes user.email)>" \
+    # Not --global: once ~/.gitconfig exists, --global reads only that file and
+    # misses ~/.config/git/config (and its local include). From / so no repo's
+    # own config answers instead.
+    git -C / config --includes user.email >/dev/null 2>&1 \
+        && ok "identity: $(git -C / config --includes user.name) <$(git -C / config --includes user.email)>" \
         || bad "no identity: put [user] name/email in ~/.config/git/local"
+    [ ! -e "$HOME/.gitconfig" ] \
+        || meh "~/.gitconfig exists: 'git config --global' now writes there, not ~/.config/git (move it into ~/.config/git/local)"
 
     echo "running configs"
     if tmux list-sessions >/dev/null 2>&1; then
@@ -389,8 +428,8 @@ while [ $# -gt 0 ]; do
         --link) ACTION=link ;;
         --doctor) ACTION=doctor ;;
         --outdated) ACTION=outdated ;;
-        -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "unknown option: $1" >&2; sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1 ;;
+        -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "unknown option: $1" >&2; sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1 ;;
     esac
     shift
 done

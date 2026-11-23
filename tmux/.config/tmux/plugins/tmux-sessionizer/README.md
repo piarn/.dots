@@ -14,10 +14,11 @@ with built-in fallbacks.
 
 ## Use
 
+There's no loader to run: define the popup as a command alias and bind it.
+
 ```tmux
-run '~/.config/tmux/plugins/tmux-sessionizer/sessionizer.tmux'   # or: set -g @plugin 'you/tmux-sessionizer'
+set -s command-alias[200] "sessionizer=display-popup -E -w 80% -h 70% -b rounded -T ' sessions ' $HOME/.config/tmux/plugins/tmux-sessionizer/scripts/sessionizer.sh"
 bind -T tmux-layer s sessionizer
 ```
 
-It registers a `sessionizer` command alias and binds nothing itself.
 Requires fzf ≥ 0.5x (`--footer`, `--input-border`).

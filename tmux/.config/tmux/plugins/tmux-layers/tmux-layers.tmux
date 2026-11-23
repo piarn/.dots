@@ -3,8 +3,8 @@
 #
 # TPM-style entry point: load it from tmux.conf with
 #   run-shell ~/.config/tmux/plugins/tmux-layers/tmux-layers.tmux
-# placed *after* TPM's own `run`, so bindings that overlap with other plugins
-# (notably tmux-yank's copy-mode keys) resolve in this plugin's favour.
+# placed *after* anything else that binds copy-mode keys, so bindings that
+# overlap resolve in this plugin's favour.
 #
 # This script only does the parts that depend on user options; the key tables
 # themselves live in tmux-layers.conf and are loaded through tmux's own parser,

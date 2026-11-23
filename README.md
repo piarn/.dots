@@ -91,7 +91,7 @@ The same versions everywhere, so a distro's upgrade can't change your tools:
 | --- | --- | --- |
 | nvim, tmux, fzf, ripgrep, fd, jq, yq, yazi, zoxide, btop, bat, ouch, dust | `langs/.config/mise/conf.d/tools.toml` | Edit, then `dots link` |
 | node, go, python, uv, lua, golangci-lint, grpcurl, dlv, sesh | `langs/.config/mise/config.toml` | Edit, then `mise install` |
-| mise | `RELEASES` in `install.sh` (`dots outdated` shows newer tags) | Edit, then `dots link` |
+| mise | `RELEASES` in `install.sh` (`dots outdated` shows newer tags), with each platform's sha256 from the release's `SHASUMS256.txt` | Edit tag and hashes, then `dots link` |
 | nvim plugins | `nvim/.config/nvim/lazy-lock.json` | `:Lazy update`, commit the file |
 | Language servers and formatters | `versions` in `nvim/.config/nvim/lua/config/tools.lua` | Edit, then `:MasonInstall name@version` |
 | tmux plugins | `tmux/plugins.lock` | Edit, then `dots install` |
@@ -116,6 +116,15 @@ login.
 
 `~/.config/shell/profile.d/*.sh` runs at login. It's empty here; `~/.rice` adds its
 tty1 sway launch there, so a terminal-only machine never tries to start a desktop.
+
+`~/.config/shell/local.sh` is this machine's own interactive setup, never in the repo
+(like `~/.config/tmux/local.conf` and `~/.config/git/local`). When an installer
+appends to `~/.bashrc`, it replaces the link with a copy (`dots doctor` reports it);
+move its lines to `local.sh` and run `dots link`.
+
+fzf's Ctrl-R, Ctrl-T and Alt-C come from the pinned fzf: `dots link` saves its
+`fzf --bash` and `fzf --zsh` output under `~/.local/state/dotfiles/`, and shells
+source that file instead of running fzf.
 
 ## Toolchains
 
@@ -154,7 +163,7 @@ Keys in the TMUX layer:
 | `n` | new pane on the roomier axis |
 | `\` / `-` | split side by side / stacked |
 | `w` / `z` | kill pane / zoom |
-| `f` | floating shell (`tmux-floax`), same key closes it |
+| `f` | floating shell (a popup on the `scratch` session), `Ctrl-Space f` inside closes it |
 | `h/j/k/l` | move between panes **and nvim windows** (`Ctrl-h/j/k/l` from SHELL too) |
 | `H/J/K/L` | resize |
 | `s` / `S` | session tree (`plugins/tmux-sessionizer/README.md`) / previous session |
@@ -172,9 +181,14 @@ font with Nerd Font symbols. `tmux.conf` tells tmux what foot, kitty, Ghostty,
 WezTerm, Alacritty and xterm-likes (GNOME Terminal, Konsole, Windows Terminal, iTerm2)
 can do.
 
-TPM plugins (`tpm`, `vim-tmux-navigator`, `tmux-yank`, `tmux-resurrect`,
-`tmux-floax`) are cloned to `~/.config/tmux/plugins/` by `install.sh` at the commits
-in `tmux/plugins.lock`, next to the two local ones.
+No plugin manager, and no plugin loaders at start (they cost ~520 ms of a ~540 ms
+start; now it's ~165 ms). What they did is a few lines in `tmux.conf`: copying goes
+through `~/.local/bin/clip` (wl-copy, xclip, pbcopy or clip.exe) and OSC 52,
+`Ctrl-h/j/k/l` checks the pane's command (nvim, fzf) without starting a process,
+and the floating shell is a `display-popup`. The one plugin cloned is
+`tmux-resurrect`, for its save/restore scripts, at the commit in
+`tmux/plugins.lock`, next to the two local ones (`tmux-layers`,
+`tmux-sessionizer`). `install.sh` removes clones the lock no longer lists.
 
 ## nvim
 
@@ -237,6 +251,9 @@ installer moves it there. Keys are never created or copied: bring them yourself.
 Every interactive bash or zsh makes sure an agent is running, at one fixed socket that
 all shells share. An agent that's already provided, such as a forwarded one, GNOME's or
 macOS's, is used instead. Keys join it when first used, and leave when it stops.
+A socket that's there is trusted without asking the agent, which would cost a process
+in every shell. If ssh ever says the agent's connection is refused (it was killed),
+`rm "$SSH_AUTH_SOCK"` and open a new shell.
 
 ## Adding things
 

@@ -13,7 +13,7 @@
 # survives later saves overwriting `last`. Thawing rebuilds it and
 # deletes the snapshot.
 #
-# Meant to run inside a tmux popup (see sessionizer.tmux, bind it with `sessionizer`), so
+# Meant to run inside a tmux popup (the `sessionizer` alias, see ../README.md), so
 # it can end with `tmux switch-client` and have that land on the real client.
 # Colors come from the @color-* tmux options (~/.config/tmux/theme.conf).
 set -euo pipefail
