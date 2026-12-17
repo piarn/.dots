@@ -43,7 +43,8 @@ exec swayidle -w \
     before-sleep 'gtklock -d'
 for_window [all] inhibit_idle fullscreen
 for_window [app_id="^(librewolf|firefox)$" title="^Picture-in-Picture$"] floating enable, sticky enable
-xwayland disable
+# Xwayland: sway's default (started when an X11 app first opens). A machine
+# without X11 apps turns it off in ~/.config/sway/config.d/ (nullpad does).
 
 ### Apps
 bindsym $mod+Return exec ${TERMINAL:-foot}
