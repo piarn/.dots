@@ -323,7 +323,7 @@ command -q fzf; and fzf --fish | source
 command -q mise; and mise activate fish | source
 # cd also jumps to frecent directories (cd proj), cdi picks one with fzf
 command -q zoxide; and zoxide init fish --cmd cd | source
-zoxide init fish | source
+command -q zoxide; and zoxide init fish | source
 # `zoxide <dir>` jumps there instead of erroring; subcommands still go to zoxide
 function zoxide --wraps=zoxide
     if test (count $argv) -ge 1; and test -d "$argv[1]"
