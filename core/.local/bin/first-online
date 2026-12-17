@@ -5,7 +5,7 @@
 # (mason). Safe to re-run.
 set -eu
 mise install
-eval "$(mise env -s sh)"
+eval "$(mise env -s bash)" # plain exports; mise has no "sh"
 command -v luarocks >/dev/null && luarocks install busted
 mise reshim # a shim for busted, so it's on PATH everywhere
 nvim --headless "+Lazy! restore" +qa

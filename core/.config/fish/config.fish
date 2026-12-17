@@ -1,9 +1,10 @@
 # fish, the login shell. Scripts stay POSIX sh or bash.
 
-# Login shells (ssh, tty2): the environment from ~/.config/env (POSIX sh, shared with
-# sway-session and bash), read through sh: no bass. The desktop session has it
-# already, so foot, tmux and the fish inside them inherit it.
-if status is-login; and not set -q MISE_DATA_DIR
+# Any fish started outside the desktop (ssh logins and `ssh host cmd`, tty2): the
+# environment from ~/.config/env (POSIX sh, shared with sway-session and bash), read
+# through sh: no bass. The desktop session has it already, so foot, tmux and the
+# fish inside them inherit it.
+if not set -q MISE_DATA_DIR
     for kv in (sh -c '. "$HOME/.config/env" && env -0' | string split0)
         set -l n (string split -m1 = -- $kv)
         contains -- $n[1] PWD OLDPWD SHLVL _; and continue
