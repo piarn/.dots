@@ -1,0 +1,6 @@
+# C and C++ style for projects under ~ that have no .clang-format of their own
+# (clang-format and clangd look in each parent folder; the nearest file wins):
+# 4-space indents, function braces on their own line, the rest LLVM.
+BasedOnStyle: LLVM
+IndentWidth: 4
+BreakBeforeBraces: Linux

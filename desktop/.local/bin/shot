@@ -1,0 +1,14 @@
+#!/bin/sh
+# Screenshot to ~/visual/screenshots and the clipboard: `shot` takes every screen,
+# `shot region` a slurp region (Escape cancels and saves nothing).
+set -eu
+d=$HOME/visual/screenshots
+f=$d/$(date +%Y-%m-%dT%H-%M-%S).png
+mkdir -p "$d"
+if [ "${1:-}" = region ]; then
+    g=$(slurp) || exit 0
+    grim -g "$g" "$f"
+else
+    grim "$f"
+fi
+wl-copy -t image/png <"$f"

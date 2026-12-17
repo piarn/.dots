@@ -1,0 +1,11 @@
+# Languages for every shell (MISE_CONFIG_DIR=~/.mise); projects pin their own in a
+# mise.toml. C is the system gcc. `first-online` installs them (needs the network).
+[tools]
+go = "latest"
+# Rust for MCUs too: Cortex-M0/M0+, M4F/M7F, M33F (thumbv8m.main), ESP32-C3/C6
+# (riscv32imac); llvm-tools for cargo-binutils (cargo size, cargo objdump)
+rust = { version = "stable", targets = "thumbv6m-none-eabi,thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf", components = "llvm-tools" }
+python = "latest"
+node = "lts"
+lua = "5.4"
+nim = "latest"

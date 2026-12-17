@@ -1,0 +1,15 @@
+# The home folders, lowercase: what programs (LibreWolf, portals, file pickers) use
+# for downloads, documents, audio and visual media (pictures and videos share one). Desktop, templates and
+# public sharing point at ~ itself: sway has no desktop icons and nothing here
+# shares a folder or makes files from templates, so none of those gets made.
+XDG_DESKTOP_DIR="$HOME"
+XDG_DOWNLOAD_DIR="$HOME/downloads"
+XDG_DOCUMENTS_DIR="$HOME/documents"
+XDG_MUSIC_DIR="$HOME/audio"
+XDG_PICTURES_DIR="$HOME/visual"
+XDG_VIDEOS_DIR="$HOME/visual"
+# Not one of the XDG standard set, but xdg-user-dir PROJECTS (and the tools that
+# ask for it) finds it the same way.
+XDG_PROJECTS_DIR="$HOME/projects"
+XDG_TEMPLATES_DIR="$HOME"
+XDG_PUBLICSHARE_DIR="$HOME"

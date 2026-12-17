@@ -1,0 +1,3 @@
+# rg reads this via RIPGREP_CONFIG_PATH (~/.config/env): one flag per line.
+# The dots are symlinks into ~/.dots; without this rg skips them.
+--follow

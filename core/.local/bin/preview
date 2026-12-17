@@ -1,0 +1,22 @@
+#!/bin/sh
+# Previews for lf and fzf (Ctrl-T, Alt-C): folders as an eza tree, archives as
+# their contents (ouch), text through bat, other binaries as hex (hexyl).
+#   preview PATH [WIDTH HEIGHT]   (lf passes the pane's size; fzf only PATH)
+f=$1 w=${2:-${FZF_PREVIEW_COLUMNS:-80}} h=${3:-${FZF_PREVIEW_LINES:-40}}
+[ -e "$f" ] || exit 1
+if [ -d "$f" ]; then
+    eza --tree --level=2 --group-directories-first --color=always -- "$f" 2>&1 | head -n "$h"
+    exit 0
+fi
+case $f in
+*.tar | *.tar.* | *.tgz | *.tbz2 | *.txz | *.zip | *.7z | *.rar | *.jar | *.apk)
+    ouch list --tree -- "$f" 2>&1 | head -n "$h" && exit 0 ;;
+esac
+if [ ! -s "$f" ]; then
+    echo '(empty)'
+elif grep -Iq '' -- "$f" 2>/dev/null; then
+    bat --color=always --style=numbers --paging=never --terminal-width="$w" --line-range=":$h" -- "$f"
+else
+    # hexyl prints 16 bytes a line
+    hexyl --border=none --length=$((h * 16)) -- "$f" 2>&1 | head -n "$h"
+fi

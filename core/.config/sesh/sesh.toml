@@ -1,0 +1,10 @@
+# the floating shells' sessions (tmux `f`, one per session) aren't ones you'd jump to
+blacklist = ["^scratch-"]
+
+# Sessions that come back the same every time, built from this file rather
+# than saved snapshots: pick one in the picker and sesh builds it. For example:
+#
+# [[session]]
+# name = "dots"
+# path = "~/.dots"
+# startup_command = "nvim"

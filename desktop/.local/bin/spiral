@@ -1,0 +1,28 @@
+#!/bin/sh
+# Spiral tiling (dwindle): a new window splits the focused one along its longer
+# side, so windows wind inward (one left, then right top and bottom, then that
+# bottom halved again...) instead of lining up side by side. Sway has no such
+# layout, so this sets the split as focus moves: taller than wide, the next
+# window goes below (splitv), else beside it (splith). Tabbed and stacked
+# containers, floating and fullscreen windows are left as they are, and $mod+t
+# (layout toggle split) still turns a split around by hand.
+# Started by sway (exec spiral); one runs at a time.
+pid=${XDG_RUNTIME_DIR:-/tmp}/spiral.pid
+if [ -r "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then exit 0; fi
+echo $$ >"$pid"
+
+swaymsg -t subscribe -m '["window"]' 2>/dev/null |
+    jq --unbuffered -r 'select(.change == "focus") | .change' |
+    while read -r _; do
+        # the focused tiled window and the layout of the container it is in;
+        # floating windows sit in floating_nodes, so they never match
+        set -- $(swaymsg -t get_tree 2>/dev/null | jq -r '
+            first(.. | objects | select(.nodes? // [] | any(.focused))) as $p
+            | ($p.nodes[] | select(.focused)) as $c
+            | "\($p.layout) \($c.fullscreen_mode) \($c.rect.width) \($c.rect.height)"')
+        [ $# -eq 4 ] || continue
+        case $1 in tabbed | stacked) continue ;; esac
+        [ "$2" = 0 ] || continue
+        if [ "$4" -gt "$3" ]; then want=splitv; else want=splith; fi
+        [ "$1" = "$want" ] || swaymsg "$want" >/dev/null 2>&1
+    done

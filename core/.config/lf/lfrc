@@ -1,0 +1,26 @@
+# lf: three columns, text previews; Enter opens text in $EDITOR and the rest with
+# xdg-open (open on macOS). The look: rice.lfrc, if rice is installed.
+set shell sh
+set shellopts '-eu'
+set ifs "\n"
+set drawbox
+set ratios 1:2:3
+set scrolloff 4
+set previewer ~/.local/bin/preview
+
+cmd open ${{
+    if grep -Iq '' -- "$f" 2>/dev/null || [ ! -s "$f" ]; then
+        $EDITOR -- $fx
+    else
+        o=$(command -v xdg-open || echo open)
+        for x in $fx; do "$o" "$x" >/dev/null 2>&1; done
+    fi
+}}
+
+cmd on-init &{{
+    [ -r ~/.config/lf/rice.lfrc ] && lf -remote "send $id source ~/.config/lf/rice.lfrc" || true
+}}
+
+map <enter> open
+map . set hidden!
+map D delete

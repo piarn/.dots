@@ -1,9 +1,0 @@
-# fish
-fish_variables
-completions/
-local.fish
-
-# git
-git/.gitconfig.identity.work
-
-.superpowers/

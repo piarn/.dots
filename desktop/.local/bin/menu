@@ -1,0 +1,266 @@
+#!/bin/sh
+# wmenu menus in the desktop's grays.
+#   menu run     the launcher
+#   menu power   lock, logout, suspend, reboot, poweroff; battery charge limit
+#   menu net     Wi-Fi (NetworkManager)
+#   menu audio   default output and input: speakers, headphones, HDMI, USB, Bluetooth
+#   menu usb     USB disks: mount (and open in lf), unmount, eject
+#   menu bt      Bluetooth: power, connect paired devices, codec, scan and pair new ones
+#   menu display external display: extend left or right, only it, laptop only
+#   menu clip    clipboard history
+# -f: device names are word-split below, never globbed
+set -fu
+
+# All menus share one look.
+m() { wmenu -i -f 'JetBrains Mono 11' -N 000000 -n a8a8a8 -M 333333 -m ffffff -S 9370db -s 000000 "$@"; }
+
+case ${1:-} in
+run)
+    # Everything on PATH, as wmenu-run lists it, plus flatpak apps by lowercased
+    # name ("spotify"); a flatpak name wins over a PATH command of the same name.
+    apps=$(flatpak list --app --columns=name,application 2>/dev/null | awk -F'\t' '{ print tolower($1) "\t" $2 }')
+    c=$({
+        printf '%s\n' "$apps" | cut -f 1
+        IFS=:
+        for d in $PATH; do ls "$d" 2>/dev/null; done
+    } | sed '/^$/d' | sort -u | m) || exit 0
+    id=$(printf '%s\n' "$apps" | awk -F'\t' -v c="$c" '$1 == c { print $2; exit }')
+    if [ -n "$id" ]; then exec flatpak run "$id"; fi
+    exec sh -c "$c"
+    ;;
+power)
+    # The charge limit (80% from boot, /etc/rc.local) is wheel-writable; 100% lasts until reboot.
+    set +f # the one glob here
+    t=$(ls "${POWER_SUPPLY:-/sys/class/power_supply}"/BAT*/charge_control_end_threshold 2>/dev/null | head -n 1)
+    set -f
+    charge=
+    if [ -n "$t" ] && [ -w "$t" ]; then
+        if [ "$(cat "$t")" -lt 100 ]; then charge='charge to 100%'; else charge='charge limit 80%'; fi
+    fi
+    # The power mode (wheel-writable from boot, /etc/rc.local) holds until the charger
+    # is next plugged in or out: power-auto then picks balanced or low-power again.
+    p=${PLATFORM_PROFILE:-/sys/firmware/acpi/platform_profile}
+    mode=
+    [ ! -w "$p" ] || mode="power mode: $(cat "$p")"
+    c=$({
+        printf '%s\n' lock logout suspend reboot poweroff
+        [ -z "$charge" ] || echo "$charge"
+        [ -z "$mode" ] || echo "$mode"
+    } | m -p power) || exit 0
+    case $c in
+    lock) exec gtklock -d ;;
+    logout) exec swaymsg exit ;;
+    # allowed for the active session by elogind's polkit defaults
+    suspend | reboot | poweroff) exec loginctl "$c" ;;
+    'charge to 100%') echo 100 >"$t" ;;
+    'charge limit 80%') echo 80 >"$t" ;;
+    'power mode: '*)
+        n=$(tr ' ' '\n' <"${p}_choices" | m -p 'power mode') || exit 0
+        echo "$n" >"$p"
+        # boost off in low-power, as power-auto does on battery
+        b=${CPU_BOOST:-/sys/devices/system/cpu/cpufreq/boost}
+        if [ -w "$b" ]; then if [ "$n" = low-power ]; then echo 0; else echo 1; fi >"$b"; fi
+        ;;
+    esac
+    pkill -USR1 -x sway-status
+    ;;
+net)
+    # Wi-Fi by signal ("wifi 72 SSID"). -e no: SSIDs unescaped, so they go last and
+    # awk rejoins any ':' in them.
+    list=$(
+        nmcli -t -e no -f SIGNAL,IN-USE,SSID device wifi list 2>/dev/null |
+            awk -F: '{ s = $3; for (i = 4; i <= NF; i++) s = s ":" $i }
+                     s != "" && !seen[s]++ { printf "wifi %3d%s %s\n", $1, ($2 == "*" ? "*" : " "), s }'
+        echo "wifi rescan"
+    )
+    c=$(printf '%s\n' "$list" | m -l 15 -p net) || exit 0
+    case $c in
+    "wifi rescan") nmcli device wifi rescan && exec "$0" net ;;
+    wifi*)
+        ssid=$(printf '%s\n' "$c" | sed 's/^wifi *[0-9]*[* ] //')
+        if nmcli -t -e no -f NAME connection show | grep -qxF -- "$ssid"; then
+            nmcli connection up id "$ssid"
+        else
+            pw=$(m -P -p "password for $ssid" </dev/null) || exit 0
+            # Through stdin (--ask), not argv, so the password never shows in ps.
+            if [ -n "$pw" ]; then
+                printf '%s\n' "$pw" | nmcli --ask device wifi connect "$ssid"
+            else
+                nmcli device wifi connect "$ssid"
+            fi
+        fi
+        ;;
+    esac
+    pkill -USR1 -x sway-status
+    ;;
+bt)
+    if ! bluetoothctl show >/dev/null 2>&1; then
+        printf 'no Bluetooth adapter\n' | m -p bt >/dev/null
+        exit 0
+    fi
+    if ! bluetoothctl show | grep -q 'Powered: yes'; then
+        c=$(printf 'power on\n' | m -p bt) || exit 0
+        bluetoothctl power on >/dev/null && exec "$0" bt
+        exit 1
+    fi
+    # "disconnect MAC name", "connect MAC name" for paired ones, codec when a device
+    # plays audio, then scan and power off.
+    connected=$(bluetoothctl devices Connected)
+    list=$(
+        printf '%s\n' "$connected" | awk '$1 == "Device" { mac = $2; $1 = $2 = ""; sub(/^ +/, ""); print "disconnect " mac " " $0 }'
+        bluetoothctl devices Paired | grep -vxF -- "$connected" |
+            awk '$1 == "Device" { mac = $2; $1 = $2 = ""; sub(/^ +/, ""); print "connect " mac " " $0 }'
+        pactl list cards short 2>/dev/null | grep -q bluez_card && echo codec
+        printf '%s\n' scan 'power off'
+    )
+    c=$(printf '%s\n' "$list" | m -l 15 -p bt) || exit 0
+    set -- $c
+    case $c in
+    "power off") bluetoothctl power off >/dev/null ;;
+    disconnect*) bluetoothctl disconnect "$2" >/dev/null ;;
+    connect*) bluetoothctl connect "$2" >/dev/null ;;
+    codec)
+        # Each Bluetooth audio profile, from pactl: "music LDAC *  (a2dp-sink-ldac @ AA_BB_..)".
+        # music = A2DP/LE Audio playback at that codec; calls = headset profile, mic on.
+        c=$(pactl list cards | awk '
+            /^\tName: / { card = $2 }
+            /^\tProfiles:/ { inp = 1; next }
+            /^\t[^\t]/ { inp = 0 }
+            /^\tActive Profile: / { active[card] = $3 }
+            inp && card ~ /^bluez_card\./ && /available: yes/ {
+                p = $1; sub(/:$/, "", p)
+                if (p == "off") next
+                kind = /HSP|HFP|Head|Duplex/ ? "calls" : "music"
+                codec = p
+                if (match($0, /codec [^)]+/)) codec = substr($0, RSTART + 6, RLENGTH - 6)
+                n++; pc[n] = card; pp[n] = p; pk[n] = kind " " codec
+            }
+            END { for (i = 1; i <= n; i++) printf "%s%s  (%s @ %s)\n", pk[i], (active[pc[i]] == pp[i] ? " *" : ""), pp[i], substr(pc[i], 12) }' |
+            m -l 15 -p 'bt codec') || exit 0
+        c=${c##*(}
+        c=${c%)}
+        pactl set-card-profile "bluez_card.${c#* @ }" "${c% @ *}"
+        ;;
+    scan)
+        # Devices that need a PIN typed (keyboards) need interactive bluetoothctl;
+        # headphones, mice and speakers pair without one.
+        bluetoothctl --timeout 10 scan on >/dev/null 2>&1
+        new=$(bluetoothctl devices | grep -vxF -- "$(bluetoothctl devices Paired)" |
+            awk '$1 == "Device" { mac = $2; $1 = $2 = ""; sub(/^ +/, ""); print "pair " mac " " $0 }')
+        c=$(printf '%s\n' "$new" | m -l 15 -p 'bt pair') || exit 0
+        set -- $c
+        [ "${1:-}" = pair ] || exit 0
+        bluetoothctl --agent NoInputNoOutput pair "$2" >/dev/null &&
+            bluetoothctl trust "$2" >/dev/null &&
+            bluetoothctl connect "$2" >/dev/null
+        ;;
+    esac
+    pkill -USR1 -x sway-status
+    ;;
+audio)
+    # Outputs and inputs from wpctl status' Audio section: "out NAME *  (#46)", the
+    # starred one being the default now.
+    c=$(wpctl status | awk '
+        /^[A-Z]/ { a = ($1 == "Audio"); next }
+        !a { next }
+        /Sinks:/ { k = "out"; next }
+        /Sources:/ { k = "in"; next }
+        /─/ { k = ""; next }
+        k != "" && match($0, /[0-9]+\. /) {
+            id = substr($0, RSTART, RLENGTH - 2)
+            name = substr($0, RSTART + RLENGTH)
+            sub(/ *\[vol:.*/, "", name)
+            sub(/ +$/, "", name)
+            printf "%s %s%s  (#%s)\n", k, name, (index(substr($0, 1, RSTART), "*") ? " *" : ""), id
+        }' | m -l 15 -p audio) || exit 0
+    id=${c##*(#}
+    wpctl set-default "${id%)}"
+    pkill -USR1 -x sway-status
+    ;;
+usb)
+    # USB and SD disks (by transport: some ports say "fixed", so HOTPLUG alone misses
+    # them): each filesystem to mount (then open in lf) or unmount, each disk to eject.
+    # udisks mounts at /run/media/$USER/LABEL; polkit allows it at the machine.
+    list=$(lsblk -pnPo NAME,TYPE,TRAN,HOTPLUG,FSTYPE,SIZE,MOUNTPOINT,LABEL | awk '
+        function v(k) { return match($0, k "=\"[^\"]*\"") ? substr($0, RSTART + length(k) + 2, RLENGTH - length(k) - 3) : "" }
+        v("HOTPLUG") != "1" && v("TRAN") !~ /^(usb|mmc)$/ { next }
+        v("FSTYPE") != "" && v("MOUNTPOINT") == "" { print "mount " v("NAME") " " v("SIZE") (v("LABEL") != "" ? " " v("LABEL") : "") }
+        v("MOUNTPOINT") != "" { print "unmount " v("NAME") " " v("MOUNTPOINT") }
+        v("TYPE") == "disk" { print "eject " v("NAME") " " v("SIZE") }')
+    if [ -z "$list" ]; then
+        printf 'no USB disk\n' | m -p usb >/dev/null
+        exit 0
+    fi
+    c=$(printf '%s\n' "$list" | m -l 15 -p usb) || exit 0
+    set -- $c
+    case $1 in
+    mount)
+        udisksctl mount -b "$2" >/dev/null || exit 1
+        exec "${TERMINAL:-foot}" lf "$(lsblk -no MOUNTPOINT "$2")"
+        ;;
+    unmount)
+        udisksctl unmount -b "$2" >/dev/null 2>&1 ||
+            printf 'still in use: close what has it open (lf, a terminal there)\n' | m -p usb >/dev/null
+        ;;
+    eject)
+        for p in $(lsblk -lnpo NAME "$2" | tail -n +2); do udisksctl unmount -b "$p" >/dev/null 2>&1 || true; done
+        udisksctl power-off -b "$2"
+        ;;
+    esac
+    ;;
+display)
+    # "name logical-width" per enabled output; the laptop panel (eDP) first, else the first one.
+    outputs() {
+        swaymsg -p -t get_outputs | awk '
+            /^Output / { if (n != "") print n, w; n = $2; w = 0; if (/\(disabled\)$/) w = -1 }
+            /^  Current mode:/ { split($3, m, "x"); w = m[1] }
+            /^  Scale factor:/ { if (w > 0) w = int(w / $3) }
+            END { if (n != "") print n, w }' |
+            awk '{ if ($1 ~ /^(eDP|LVDS|DSI)-/) print; else rest = rest $0 "\n" } END { printf "%s", rest }'
+    }
+    width() { outputs | awk -v o="$1" '$1 == o { print $2 }'; }
+    all=$(outputs)
+    lap=$(printf '%s\n' "$all" | awk 'NR == 1 { print $1 }')
+    ext=$(printf '%s\n' "$all" | awk 'NR > 1 { print $1 }')
+    if [ -z "$ext" ]; then
+        printf 'no external display\n' | m -p display >/dev/null
+        exit 0
+    fi
+    c=$({
+        for e in $ext; do printf 'extend %s right\nextend %s left\nonly %s\n' "$e" "$e" "$e"; done
+        echo 'laptop only'
+    } | m -l 15 -p display) || exit 0
+    set -- $c
+    case $c in
+    "extend "*)
+        swaymsg "output $lap enable; output $2 enable" >/dev/null
+        if [ "$3" = right ]; then
+            swaymsg "output $lap pos 0 0; output $2 pos $(width "$lap") 0" >/dev/null
+        else
+            swaymsg "output $2 pos 0 0; output $lap pos $(width "$2") 0" >/dev/null
+        fi
+        ;;
+    "only "*) swaymsg "output $2 enable; output $lap disable" >/dev/null ;;
+    'laptop only')
+        swaymsg "output $lap enable" >/dev/null
+        for e in $ext; do swaymsg "output $e disable" >/dev/null; done
+        ;;
+    esac
+    ;;
+clip)
+    # cliphist lines are "id<TAB>preview"; decode turns the chosen one back into the copy.
+    c=$({
+        cliphist list
+        echo 'wipe history'
+    } | m -l 15 -p clip) || exit 0
+    if [ "$c" = 'wipe history' ]; then
+        cliphist wipe
+    else
+        printf '%s\n' "$c" | cliphist decode | wl-copy
+    fi
+    ;;
+*)
+    echo "usage: menu run|power|net|bt|audio|usb|display|clip" >&2
+    exit 2
+    ;;
+esac

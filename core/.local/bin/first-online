@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run once, online, after the install: fetches what the offline ISO doesn't carry.
+# The languages and tools in ~/.mise/conf.d, busted for Lua tests, tldr pages,
+# then nvim's plugins (lazy-lock.json), treesitter parsers and language servers
+# (mason). Safe to re-run.
+set -eu
+mise install
+eval "$(mise env -s sh)"
+command -v luarocks >/dev/null && luarocks install busted
+mise reshim # a shim for busted, so it's on PATH everywhere
+nvim --headless "+Lazy! restore" +qa
+# tldr pages (tealdeer keeps them offline once fetched)
+command -v tldr >/dev/null && tldr --update
+nvim --headless -c 'lua require("config.bootstrap").run()'
+echo "first-online: done"

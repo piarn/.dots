@@ -1,0 +1,32 @@
+#!/bin/sh
+# xdg-open for this desktop (no xdg-utils needed): links, PDFs and HTML go to
+# $BROWSER (a .docx too, as HTML through pandoc), images to imv, video and audio to mpv, text to $EDITOR and folders to
+# lf (both in $TERMINAL). The same picks as lf's open. Callers: lf,
+# nvim's gx, `gh auth login`, anything that opens a link.
+[ $# -eq 1 ] || { echo "usage: xdg-open <file or URL>" >&2; exit 1; }
+t=$1
+case $t in
+# shortcut: file:// paths with %-escapes (spaces) aren't decoded; decode if one shows up
+file://*) t=${t#file://} ;;
+*://* | mailto:*) exec setsid -f "${BROWSER:-firefox}" "$t" >/dev/null 2>&1 ;;
+esac
+[ -e "$t" ] || { echo "xdg-open: no such file: $t" >&2; exit 2; }
+if [ -d "$t" ]; then exec setsid -f "${TERMINAL:-foot}" lf "$t" >/dev/null 2>&1; fi
+# .docx: pandoc converts it to one self-contained HTML file for $BROWSER (read-only)
+case $t in
+*.docx | *.DOCX)
+    n=${t##*/}
+    out=${XDG_RUNTIME_DIR:-/tmp}/docx-${n%.*}.html
+    pandoc -s --embed-resources -M title="$n" -o "$out" "$t" || exit 3
+    exec setsid -f "${BROWSER:-firefox}" "$out" >/dev/null 2>&1 ;;
+esac
+case $(file -Lb --mime-type -- "$t") in
+image/*) exec setsid -f imv "$t" >/dev/null 2>&1 ;;
+video/* | audio/*) exec setsid -f mpv -- "$t" >/dev/null 2>&1 ;;
+# before the text check: a PDF without binary streams passes it
+application/pdf | text/html) exec setsid -f "${BROWSER:-firefox}" "$t" >/dev/null 2>&1 ;;
+esac
+if grep -Iq '' -- "$t" 2>/dev/null || [ ! -s "$t" ]; then
+    exec setsid -f "${TERMINAL:-foot}" "${EDITOR:-nvim}" -- "$t" >/dev/null 2>&1
+fi
+exec setsid -f "${BROWSER:-firefox}" "$t" >/dev/null 2>&1

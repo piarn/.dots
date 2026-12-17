@@ -1,0 +1,25 @@
+#!/bin/sh
+# Volume and brightness keys: change it, then show it in the bar.
+#   osd vol up|down|mute     osd mic-mute     osd bri up|down
+# Writes "name level text" ("volume 45 45%") to $XDG_RUNTIME_DIR/osd and wakes
+# sway-status, which shows the name and a line across the bar for a moment.
+osd=${XDG_RUNTIME_DIR:-/tmp}/osd
+case $1:${2:-} in
+vol:up) wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+vol:down) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+vol:mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+mic-mute:) wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle; pkill -USR1 -x sway-status; exec mic-led ;;
+bri:up) brightnessctl -q set 5%+ ;;
+bri:down) brightnessctl -q set 5%- ;;
+*) echo "usage: osd vol up|down|mute | mic-mute | bri up|down" >&2; exit 2 ;;
+esac
+if [ "$1" = vol ]; then
+    line=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ |
+        awk '{ v = int($2 * 100 + 0.5); print (/MUTED/ ? "volume 0 mute" : "volume " v " " v "%") }')
+else
+    l=$(brightnessctl -m | cut -d, -f4 | tr -d %)
+    line="brightness $l $l%"
+fi
+printf '%s\n' "$line" >"$osd.tmp" && mv "$osd.tmp" "$osd"
+pkill -USR1 -x sway-status
+exit 0

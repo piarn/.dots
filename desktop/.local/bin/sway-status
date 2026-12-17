@@ -1,0 +1,264 @@
+#!/bin/sh
+# swaybar's status line, plain text: hostname, recording, pending updates, network (Wi-Fi
+# signal in dBm), VPN ("off" when none is up), Bluetooth (devices, on or off), volume, brightness, CPU temperature, load,
+# memory in use, battery (charge, time left or to full, power draw) and the time as
+# in logs. The clock ticks every second; the rest is read every 5 s, or at once on
+# SIGUSR1 (the volume and brightness keys send it). Updates: `xbps-install -Mun`
+# (the repo index in memory, no root) hourly while online, or at once on SIGUSR2
+# (xup sends it).
+# Volume and brightness keys: osd writes "volume 45 45%" to $XDG_RUNTIME_DIR/osd and
+# sends SIGUSR1; for the next 1-2 s the bar is that name and a line across its
+# width (workspace buttons hidden), then back.
+# Battery, discharging: red at 15%, a critical notification at 10%, suspend at 5%;
+# each once per discharge. JSON protocol, so values can be red.
+# Red, besides: net and vpn "off", volume muted or at 90% or more, mic muted, bt off, CPU at 90°C or more,
+# load at or above the core count, memory available under 10%, disk free under 10%.
+# POWER_SUPPLY, CPU_TEMP and UPDATES are for tests only.
+PS=${POWER_SUPPLY:-/sys/class/power_supply}
+OSD=${XDG_RUNTIME_DIR:-/tmp}/osd
+UPD=${UPDATES:-${XDG_RUNTIME_DIR:-/tmp}/sway-status-updates}
+TEMP=${CPU_TEMP:-}
+if [ -z "$TEMP" ]; then
+    # k10temp's Tctl (AMD), else the first thermal zone
+    for h in /sys/class/hwmon/hwmon*; do
+        [ "$(cat "$h/name" 2>/dev/null)" = k10temp ] && TEMP=$h/temp1_input && break
+    done
+    [ -n "$TEMP" ] || TEMP=/sys/class/thermal/thermal_zone0/temp
+fi
+
+CORES=$(nproc 2>/dev/null || echo 1)
+n=0 u=0
+trap 'n=0' USR1
+trap 'n=0 u=0' USR2
+told= slept=
+hid=1 # so the first line puts the buttons back (sway-status killed mid-osd)
+# a JSON string's body: backslashes and quotes escaped, control characters dropped
+j() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+# Look: dim labels; in readings the digits white and units purple (nu); red only for
+# recording, updates, heat and a low battery. Blocks are Pango markup, spaced.
+DIM='#666666' NUM='#ffffff' RED='#ff5555'
+# the accent (focus, selection, the osd line), as in sway, wmenu, tmux, fzf
+ACCENT='#9370db'
+# Pango text: names from Wi-Fi and Bluetooth may hold &, < or >
+p() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+# a label and its value: "vol 40%"
+lv() { printf "<span color='%s'>%s</span> %s" "$DIM" "$1" "$2"; }
+red() { printf "<span color='%s'>%s</span>" "$RED" "$1"; }
+# a reading: digits (and the decimal point) white, the rest (%, °C, G, W, dBm,
+# :, +) in the accent: "45%" -> 45 white, % purple
+nu() {
+    printf '%s' "$1" | awk -v w="$NUM" -v a="$ACCENT" '{
+        o = ""; s = $0
+        while (s != "") {
+            if (match(s, /^[0-9.]+/)) c = w; else { match(s, /^[^0-9.]+/); c = a }
+            o = o "<span color=\047" c "\047>" substr(s, 1, RLENGTH) "</span>"
+            s = substr(s, RLENGTH + 1)
+        }
+        printf "%s", o }'
+}
+# one block, its text JSON-escaped; gap after it in pixels
+blk() { printf '{"full_text":"%s","markup":"pango","separator":false,"separator_block_width":16},' "$(j "$1")"; }
+# end a group: its last block gets a wider gap
+# (nothing if the group is empty: the line is there already, or out is empty)
+GAP='"separator":false,"separator_block_width":16},'
+end() { [ "${out%"$GAP"}" = "$out" ] || out=${out%"$GAP"}'"separator":false,"separator_block_width":32},'; }
+# workspace buttons on every bar: yes or no
+buttons() {
+    for b in $(swaymsg -t get_bar_config 2>/dev/null | jq -r '.[]' 2>/dev/null); do
+        swaymsg bar "$b" workspace_buttons "$1" >/dev/null
+    done
+}
+# The osd line: name, a white line on a gray track filling the width, the value.
+# Label and value get fixed widths (px), so the line is the output's width less
+# those, the gaps and the bar's edge padding (12 px each side) with 8 px to spare.
+# shortcut: sized for the focused output; a second, narrower one cuts the line's left end.
+osdline() {
+    w=$(swaymsg -t get_outputs 2>/dev/null | jq '[.[] | select(.focused)][0].rect.width // 1280' 2>/dev/null)
+    l=$((${w:-1280} - 200)) v=$2
+    [ "$v" -le 100 ] 2>/dev/null || v=100
+    f=$((l * v / 100))
+    seg='"full_text":" ","border":"#000000","border_top":9,"border_bottom":9,"border_left":0,"border_right":0,"separator":false'
+    printf '[{"full_text":"<span color='"'%s'"'>%s</span>","markup":"pango","min_width":96,"align":"left","separator":false,"separator_block_width":12},' "$DIM" "$1"
+    [ "$f" -le 0 ] || printf '{%s,"min_width":%d,"background":"'"$ACCENT"'","separator_block_width":0},' "$seg" "$f"
+    [ "$f" -ge "$l" ] || printf '{%s,"min_width":%d,"background":"#262626","separator_block_width":0},' "$seg" "$((l - f))"
+    printf '{"full_text":"%s","min_width":48,"align":"right","separator":false,"separator_block_width":0}],\n' "$(j "$3")"
+}
+notify() {
+    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.Notify sway-status 0 '' "$1" "$2" '[]' '{"urgency": <byte 2>}' 0 >/dev/null 2>&1
+}
+
+printf '{"version":1}\n[\n'
+while :; do
+    if [ "$n" -le 0 ]; then
+        n=5
+        # device:type:state:connection (a connection name may hold ':')
+        dev=$(nmcli -t -e no -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null |
+            awk -F: '{ c = $4; for (i = 5; i <= NF; i++) c = c ":" $i }
+                     $3 == "connected" && $2 == "wifi" { w = c; wd = $1 }
+                     $3 == "connected" && $2 == "ethernet" { e = "eth" }
+                     END { if (w != "") print wd ":" w; else if (e != "") print ":" e }')
+        net=${dev#*:} sig=
+        if [ -n "${dev%%:*}" ]; then
+            sig=$(iw dev "${dev%%:*}" link 2>/dev/null | awk '$1 == "signal:" { print $2 "dBm" }')
+        fi
+        # VPN: WireGuard/tun/tap links that are up (netbird's wt0, wg-quick,
+        # openvpn, openconnect) and NetworkManager VPN connections, by name.
+        # tailscaled keeps tailscale0 up after `tailscale down`, so Tailscale
+        # counts only while its backend is Running.
+        vpn=$({ ip -o -d link show up 2>/dev/null |
+                  awk '/ wireguard | tun type (tun|tap) / { sub(/:$/, "", $2); sub(/@.*/, "", $2); if ($2 != "tailscale0") print $2 }'
+                nmcli -t -e no -f NAME,TYPE connection show --active 2>/dev/null |
+                  awk -F: '$NF == "vpn" { sub(/:[^:]*$/, ""); print }'
+                timeout 1 tailscale status --json 2>/dev/null |
+                  grep -q '"BackendState": *"Running"' && echo tailscale
+              } | awk '!s[$0]++ { printf "%s%s", c, $0; c = ", " }')
+        vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null |
+            awk '{ print (/MUTED/ ? "mute" : int($2 * 100 + 0.5) "%") }')
+        # the default source (mic): its level, or mute
+        mic=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null |
+            awk '{ print (/MUTED/ ? "mute" : int($2 * 100 + 0.5) "%") }')
+        # Bluetooth: connected devices by name, else "on" (powered) or "off"
+        # (powered off, blocked, no adapter or no bluetoothd)
+        bt= btp=off
+        if [ -n "$(ls /sys/class/bluetooth 2>/dev/null)" ]; then
+            timeout 1 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && btp=on
+            [ "$btp" = off ] || bt=$(timeout 1 bluetoothctl devices Connected 2>/dev/null |
+                awk '$1 == "Device" { $1 = $2 = ""; sub(/^ +/, ""); printf "%s%s", s, $0; s = ", " }')
+        fi
+        bri=
+        if [ -n "$(ls /sys/class/backlight 2>/dev/null)" ]; then
+            bri=$(brightnessctl -m 2>/dev/null | cut -d, -f4)
+        fi
+        temp= hot=
+        if read -r t 2>/dev/null <"$TEMP"; then
+            temp="$((t / 1000))°C"
+            [ "$((t / 1000))" -lt 90 ] || hot=1
+        fi
+        read -r load _ </proc/loadavg
+        # "1.2G" or, under 10% available, "1.2G!" (the mark dropped, made red)
+        mem=$(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
+                   END { printf "%.1fG%s", (t - a) / 1048576, (a * 10 < t ? "!" : "") }' /proc/meminfo)
+        # disk: free space on /, "312G" ("!" appended under 10% free, as mem)
+        disk=$(df -P -k / 2>/dev/null | awk 'NR == 2 {
+            printf "%dG%s", $4 / 1048576, ($4 * 10 < $2 ? "!" : "") }')
+        bat= low=
+        for b in "$PS"/BAT*; do
+            [ -r "$b/capacity" ] || continue
+            c=$(cat "$b/capacity") s=$(cat "$b/status")
+            v="$c%"
+            [ "$s" = Charging ] && v=$v+
+            # time left (or to full) and the draw, from energy (µWh) and power (µW)
+            v="$v$(cat "$b/energy_now" "$b/energy_full" "$b/power_now" 2>/dev/null | awk -v s="$s" '
+                { x[NR] = $1 } END {
+                    if (NR < 3 || x[3] <= 0) exit
+                    h = (s == "Charging" ? x[2] - x[1] : x[1]) / x[3]
+                    if (s == "Charging" || s == "Discharging")
+                        printf " %d:%02d %.1fW", h, (h - int(h)) * 60, x[3] / 1e6 }')"
+            if [ "$s" = Discharging ]; then
+                [ "$c" -gt 15 ] || low=1
+                if [ "$c" -le 10 ] && [ -z "$told" ]; then
+                    told=1
+                    notify "Battery $c%" "Plug in: suspending at 5%."
+                fi
+                if [ "$c" -le 5 ] && [ -z "$slept" ]; then
+                    slept=1
+                    loginctl suspend
+                fi
+            else
+                told= slept=
+            fi
+            bat="${bat:+$bat }$v"
+        done
+        # pending updates: checked in the background, the count read from a file;
+        # at once, too, when the package database changes (any install or update,
+        # by xup or not)
+        db=$(stat -c %Y /var/db/xbps/pkgdb-*.plist 2>/dev/null)
+        [ "$db" = "${pdb-$db}" ] || u=0
+        pdb=$db
+        if [ "$u" -le 0 ] && [ -n "$net" ]; then
+            u=720 # 5 s ticks: an hour
+            (xbps-install -Mun 2>/dev/null | wc -l >"$UPD.tmp" && mv "$UPD.tmp" "$UPD") &
+        fi
+        u=$((u - 1))
+        upd=0
+        read -r upd 2>/dev/null <"$UPD" || upd=0
+        read -r host 2>/dev/null </proc/sys/kernel/hostname || host=
+        rec=
+        ! pgrep -x wf-recorder >/dev/null || rec=1
+
+        # Groups, each ended by a wider gap: alerts (rec, updates), the machine and
+        # its links (host, net, vpn, bt), sound and screen (vol, mic, bri),
+        # load (cpu, load, mem, disk), power (bat); the clock after.
+        out=
+        [ -z "$rec" ] || out=$(blk "$(red rec)")
+        [ "$upd" = 0 ] || out=$out$(blk "$(lv updates "$(red "$upd")")")
+        end
+
+        [ -z "$host" ] || out=$out$(blk "$(lv host "<span color='$ACCENT'>$(p "$host")</span>")")
+        if [ -n "$net" ]; then
+            out=$out$(blk "$(lv net "<span color='$ACCENT'>$(p "$net")</span>${sig:+ $(nu "$sig")}")")
+        else
+            out=$out$(blk "$(lv net "$(red off)")")
+        fi
+        if [ -n "$vpn" ]; then
+            out=$out$(blk "$(lv vpn "<span color='$ACCENT'>$(p "$vpn")</span>")")
+        else
+            out=$out$(blk "$(lv vpn "$(red off)")")
+        fi
+        if [ -n "$bt" ]; then
+            out=$out$(blk "$(lv bt "$(p "$bt")")")
+        elif [ "$btp" = off ]; then
+            out=$out$(blk "$(lv bt "$(red off)")")
+        else
+            out=$out$(blk "$(lv bt "<span color='$DIM'>on</span>")")
+        fi
+        end
+
+        if [ "$vol" = mute ]; then
+            vol=$(red mute)
+        elif [ "${vol%\%}" -ge 90 ] 2>/dev/null; then
+            vol=$(red "$vol")
+        elif [ -n "$vol" ]; then
+            vol=$(nu "$vol")
+        fi
+        out=$out$(blk "$(lv vol "${vol:--}")")
+        # mic: muted is red, as the volume
+        if [ "$mic" = mute ]; then mic=$(red mute); elif [ -n "$mic" ]; then mic=$(nu "$mic"); fi
+        [ -z "$mic" ] || out=$out$(blk "$(lv mic "$mic")")
+        [ -z "$bri" ] || out=$out$(blk "$(lv bri "$(nu "$bri")")")
+        end
+
+        if [ -n "$hot" ]; then temp=$(red "$temp"); elif [ -n "$temp" ]; then temp=$(nu "$temp"); fi
+        [ -z "$temp" ] || out=$out$(blk "$(lv cpu "$temp")")
+        # load as a whole number against the cores
+        if [ "${load%.*}" -lt "$CORES" ]; then load=$(nu "$load"); else load=$(red "$load"); fi
+        case $mem in *!) mem=$(red "${mem%!}") ;; *) mem=$(nu "$mem") ;; esac
+        case $disk in *!) disk=$(red "${disk%!}") ;; ?*) disk=$(nu "$disk") ;; esac
+        out=$out$(blk "$(lv load "$load")")$(blk "$(lv mem "$mem")")
+        [ -z "$disk" ] || out=$out$(blk "$(lv disk "$disk")")
+        end
+
+        if [ -n "$low" ]; then bat=$(red "$bat"); elif [ -n "$bat" ]; then bat=$(nu "$bat"); fi
+        [ -z "$bat" ] || out=$out$(blk "$(lv bat "$bat")")
+        end
+    fi
+    n=$((n - 1))
+    if [ -e "$OSD" ] && [ $(($(date +%s) - $(stat -c %Y "$OSD"))) -lt 2 ] && read -r on ol ot <"$OSD"; then
+        [ -n "$hid" ] || { buttons no; hid=1; }
+        osdline "$on" "$ol" "$ot"
+        sleep 1 &
+        wait $!
+        continue
+    fi
+    [ ! -e "$OSD" ] || rm -f "$OSD"
+    [ -z "$hid" ] || { buttons yes; hid=; }
+    # the clock as a reading (digits white; -, T and : purple), built by date
+    # itself: no escaping, so no j() and its processes every second
+    w="<span color='$NUM'>" a="<span color='$ACCENT'>" e='</span>'
+    d=$(date "+$w%Y$e$a-$e$w%m$e$a-$e$w%d$e${a}T$e$w%H$e$a:$e$w%M$e$a:$e$w%S$e")
+    printf '[%s{"full_text":"<span color='"'%s'>date</span> %s"'","markup":"pango"}],\n' "$out" "$DIM" "$d"
+    # wait, unlike sleep, returns as soon as SIGUSR1 or SIGUSR2 arrives
+    sleep 1 &
+    wait $!
+done

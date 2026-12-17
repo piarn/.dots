@@ -1,0 +1,44 @@
+#!/usr/bin/python3 -I
+# Make the ThinkPad mic-mute LED match PipeWire's default source mute.
+# The LED (platform::micmute, trigger audio-micmute) follows the ALSA switches
+# the kernel lists in /sys/class/sound/ctl-led/mic/card*/list (on this T14s:
+# the HD-Audio codec's "Capture Switch"), not PipeWire's software mute. So after
+# a mute toggle (osd mic-mute) and at login, set those switches: on when the
+# mic is live, off when muted. Needs no root: the user is in the audio group.
+# Pure Python ALSA ioctls, as alsa-utils (amixer) is not installed.
+import fcntl, glob, os, struct, subprocess
+
+ID = 'IiII44sI'  # struct snd_ctl_elem_id: 64 bytes
+INFO, READ, WRITE = 0x11, 0x12, 0x13
+SIZE = {INFO: 272, READ: 1224, WRITE: 1224}
+VAL = 72  # offset of value.integer.value[] in struct snd_ctl_elem_value
+
+
+def ioctl(fd, n, buf):
+    fcntl.ioctl(fd, (3 << 30) | (SIZE[n] << 16) | (ord('U') << 8) | n, buf)
+
+
+def set_switch(card, numid, on):
+    fd = os.open(f'/dev/snd/controlC{card}', os.O_RDWR)
+    try:
+        eid = struct.pack(ID, numid, 0, 0, 0, b'', 0)
+        info = bytearray(eid + bytes(SIZE[INFO] - 64))
+        ioctl(fd, INFO, info)
+        count = struct.unpack_from('I', info, 72)[0]
+        val = bytearray(eid + bytes(SIZE[READ] - 64))
+        struct.pack_into(f'{count}l', val, VAL, *[int(on)] * count)
+        ioctl(fd, WRITE, val)
+    finally:
+        os.close(fd)
+
+
+out = subprocess.run(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SOURCE@'],
+                     capture_output=True, text=True).stdout
+live = bool(out) and 'MUTED' not in out
+for path in glob.glob('/sys/class/sound/ctl-led/mic/card*/list'):
+    card = int(path.split('/')[-2][4:])
+    for numid in open(path).read().replace(',', ' ').split():
+        try:
+            set_switch(card, int(numid), live)
+        except OSError:
+            pass

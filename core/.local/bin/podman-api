@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run a command that needs podman's API socket (podman-tui, trivy image): starts
+# `podman system service` unless it's already up, at $XDG_RUNTIME_DIR/podman/podman.sock
+# (~/.config/containers/containers.conf points there). There's no socket activation
+# without systemd; it exits 10 minutes after the last client.
+#   podman-api COMMAND [ARGS...]
+[ $# -gt 0 ] || { echo "usage: podman-api COMMAND [ARGS...]" >&2; exit 2; }
+s=${XDG_RUNTIME_DIR:?}/podman/podman.sock
+if ! pgrep -u "$(id -u)" -f '^podman system service' >/dev/null; then
+    rm -f "$s" # left by a service that timed out
+    podman system service --time=600 >/dev/null 2>&1 &
+    i=0
+    until [ -S "$s" ]; do
+        i=$((i + 1))
+        [ $i -le 50 ] || { echo "podman-api: no socket at $s" >&2; exit 1; }
+        sleep 0.1
+    done
+fi
+exec "$@"

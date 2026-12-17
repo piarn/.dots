@@ -1,0 +1,167 @@
+# sway: black and grays; text and code keep their colours.
+# $mod+letter is the everyday action, $mod+Shift+letter the bigger version.
+# man 5 sway. Reload: $mod+Shift+c.
+
+set $mod Mod4
+set $left h
+set $down j
+set $up k
+set $right l
+
+### Look: rice (~/.config/sway/config.d/rice), included at the end
+
+### Input
+input type:keyboard {
+    xkb_layout us,lt
+    xkb_variant ,us
+    xkb_options grp:alt_shift_toggle
+    repeat_delay 250
+    repeat_rate 40
+}
+input type:touchpad {
+    tap enabled
+    natural_scroll enabled
+    dwt enabled
+}
+
+### Session
+# Portals (screen sharing) start on demand from D-Bus, which needs the Wayland env.
+exec dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+exec pipewire
+# mic-mute LED: set the ALSA capture switches it follows to PipeWire's mute
+# state, once wireplumber is up (they start switched off, LED lit)
+exec sh -c 'sleep 4; mic-led'
+exec mako
+# Clipboard history; copies a password manager marks sensitive are skipped.
+exec wl-paste --watch cliphist store
+# Warmer screen at night, from Vilnius' sunset to sunrise.
+exec wlsunset -l 54.7 -L 25.3
+# Spiral tiling: each new window splits the focused one along its longer side.
+exec spiral
+# Never lock or turn the screen off when idle. Always lock before suspend (lid close too).
+exec swayidle -w \
+    before-sleep 'gtklock -d'
+for_window [all] inhibit_idle fullscreen
+for_window [app_id="^(librewolf|firefox)$" title="^Picture-in-Picture$"] floating enable, sticky enable
+xwayland disable
+
+### Apps
+bindsym $mod+Return exec ${TERMINAL:-foot}
+bindsym $mod+Space exec menu run
+bindsym $mod+d exec menu run
+bindsym $mod+e exec ${TERMINAL:-foot} lf
+bindsym $mod+b exec ${BROWSER:-firefox}
+bindsym $mod+n exec menu net
+bindsym $mod+Shift+n exec menu bt
+bindsym $mod+v exec menu clip
+bindsym $mod+p exec menu display
+bindsym $mod+o exec menu audio
+bindsym $mod+u exec menu usb
+bindsym $mod+Escape exec gtklock -d
+bindsym $mod+Shift+Escape exec menu power
+bindsym $mod+q kill
+
+### Screenshots, saved to ~/visual/screenshots and copied to the clipboard
+bindsym Print exec shot
+bindsym Shift+Print exec shot region
+bindsym $mod+Shift+s exec shot region
+# Screen recording to ~/visual: pick a region (click a screen for all of it); again to stop.
+bindsym $mod+Shift+r exec rec
+
+### Hardware keys: osd shows the level and redraws the bar
+bindsym --locked XF86AudioMute exec osd vol mute
+bindsym --locked XF86AudioLowerVolume exec osd vol down
+bindsym --locked XF86AudioRaiseVolume exec osd vol up
+bindsym --locked XF86AudioMicMute exec osd mic-mute
+bindsym --locked XF86MonBrightnessDown exec osd bri down
+bindsym --locked XF86MonBrightnessUp exec osd bri up
+# Lid closed with an external display on (elogind doesn't suspend then): panel off.
+bindswitch --reload --locked lid:on output eDP-1 disable
+bindswitch --reload --locked lid:off output eDP-1 enable
+bindsym --locked XF86AudioPlay exec playerctl play-pause
+bindsym --locked XF86AudioNext exec playerctl next
+bindsym --locked XF86AudioPrev exec playerctl previous
+
+### Focus and move
+bindsym $mod+$left focus left
+bindsym $mod+$down focus down
+bindsym $mod+$up focus up
+bindsym $mod+$right focus right
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+bindsym $mod+Shift+$left move left
+bindsym $mod+Shift+$down move down
+bindsym $mod+Shift+$up move up
+bindsym $mod+Shift+$right move right
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+floating_modifier $mod normal
+
+### Workspaces
+bindsym $mod+1 workspace number 1:●
+bindsym $mod+2 workspace number 2:●
+bindsym $mod+3 workspace number 3:●
+bindsym $mod+4 workspace number 4:●
+bindsym $mod+5 workspace number 5:●
+bindsym $mod+6 workspace number 6:●
+bindsym $mod+7 workspace number 7:●
+bindsym $mod+8 workspace number 8:●
+bindsym $mod+9 workspace number 9:●
+bindsym $mod+0 workspace number 10:●
+bindsym $mod+Shift+1 move container to workspace number 1:●
+bindsym $mod+Shift+2 move container to workspace number 2:●
+bindsym $mod+Shift+3 move container to workspace number 3:●
+bindsym $mod+Shift+4 move container to workspace number 4:●
+bindsym $mod+Shift+5 move container to workspace number 5:●
+bindsym $mod+Shift+6 move container to workspace number 6:●
+bindsym $mod+Shift+7 move container to workspace number 7:●
+bindsym $mod+Shift+8 move container to workspace number 8:●
+bindsym $mod+Shift+9 move container to workspace number 9:●
+bindsym $mod+Shift+0 move container to workspace number 10:●
+
+### Layout
+bindsym $mod+t layout toggle split
+bindsym $mod+w layout toggle tabbed split
+bindsym $mod+Shift+w splitv, layout tabbed
+bindsym $mod+f fullscreen
+bindsym $mod+Shift+t floating toggle
+bindsym $mod+Tab focus mode_toggle
+bindsym $mod+a focus parent
+bindsym $mod+minus scratchpad show
+bindsym $mod+Shift+minus move scratchpad
+bindsym $mod+Shift+c reload
+
+mode "resize" {
+    bindsym $left resize shrink width 20px
+    bindsym $down resize grow height 20px
+    bindsym $up resize shrink height 20px
+    bindsym $right resize grow width 20px
+    bindsym Left resize shrink width 20px
+    bindsym Down resize grow height 20px
+    bindsym Up resize shrink height 20px
+    bindsym Right resize grow width 20px
+    bindsym Return mode "default"
+    bindsym Escape mode "default"
+}
+bindsym $mod+r mode "resize"
+
+### Bar: sway's own, fed by ~/.local/bin/sway-status
+bar {
+    id main
+    position top
+    status_command sway-status
+    # Workspaces as dots (named "1:●".., the number stripped here): the focused
+    # one white on the browser's selected-tab gray, others gray, urgent red. The
+    # status line, plain text, at the right (sway-status).
+    height 26
+    status_padding 0
+    status_edge_padding 12
+    workspace_min_width 24
+    strip_workspace_numbers yes
+}
+
+include ~/.config/sway/config.d/*

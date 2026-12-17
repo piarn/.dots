@@ -1,0 +1,11 @@
+# Diffs through delta, as in git (~/.config/git/config); lazygit's diff renderer
+# key cycles to difftastic (syntax-aware) and git's plain diff.
+git:
+  diffRenderers:
+    - command: delta --{{colorScheme}} --paging=never
+    - type: extDiff
+      command: difft --color=always --background={{colorScheme}} --context={{diffContext}}
+    - type: rawGit
+      name: default
+# no intro and release-notes popups on start
+disableStartupPopups: true

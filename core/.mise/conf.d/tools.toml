@@ -1,0 +1,28 @@
+# Tools for every shell, from mise rather than the distro: newer, per-user, and
+# nothing here needs root. Language servers come from nvim's mason instead
+# (~/.config/nvim/lua/config/tools.lua). `first-online` installs them.
+[tools]
+# Go
+golangci-lint = "latest"
+grpcurl = "latest"
+"go:github.com/go-delve/delve/cmd/dlv" = "latest"
+# tmux: sesh picker (tmux.conf: p in the TMUX layer)
+"go:github.com/joshmedeski/sesh/v2" = "latest"
+# Embedded Rust, prebuilt from GitHub releases: espflash (ESP32 over USB),
+# flip-link (stack overflow protection linker), cargo-binutils (cargo size...)
+"github:esp-rs/espflash" = { version = "latest", asset_pattern = "espflash-x86_64-unknown-linux-gnu.zip" }
+"github:knurling-rs/flip-link" = { version = "latest", asset_pattern = "flip-link-x86_64-unknown-linux-gnu.tar.xz" }
+"github:rust-embedded/cargo-binutils" = { version = "latest", asset_pattern = "x86_64-unknown-linux-gnu.tar.gz" }
+# Embedded C: Arm GCC with newlib, current (Void's cross-arm-none-eabi is GCC 9)
+"github:xpack-dev-tools/arm-none-eabi-gcc-xpack" = { version = "latest", asset_pattern = "xpack-arm-none-eabi-gcc-*-linux-x64.tar.gz" }
+# Homelab
+kubectl = "latest"
+helm = "latest"
+k9s = "latest"
+opentofu = "latest"
+uv = "latest"
+"pipx:ansible" = "latest"
+
+[settings]
+# pipx tools (ansible) through uv: no pipx package needed
+pipx.uvx = true

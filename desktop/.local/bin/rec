@@ -1,0 +1,15 @@
+#!/bin/sh
+# Screen recording, as a toggle: pick a region with slurp (click a screen for all of
+# it) and record to ~/visual; run again to stop. The bar shows "rec" meanwhile.
+if pkill -INT -x wf-recorder; then
+    sleep 0.5
+    pkill -USR1 -x sway-status
+    exit 0
+fi
+g=$(slurp) || exit 0
+mkdir -p "$HOME/visual"
+wf-recorder -g "$g" -f "$HOME/visual/$(date +%Y-%m-%dT%H-%M-%S).mp4" >/dev/null 2>&1 &
+sleep 0.5
+pkill -USR1 -x sway-status
+wait
+pkill -USR1 -x sway-status

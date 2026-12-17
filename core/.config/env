@@ -1,0 +1,34 @@
+# Environment for every login: ~/.bash_profile, fish login shells, and a desktop
+# session that sources it before starting. POSIX sh.
+
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH=$HOME/.local/bin:$PATH ;; esac
+# mise lives in ~/.mise: languages in conf.d/langs.toml, tools in conf.d/tools.toml,
+# downloads in installs/.
+export MISE_DATA_DIR=$HOME/.mise MISE_CONFIG_DIR=$HOME/.mise
+# Every language's own packages and caches under ~/.mise/langs, one directory each;
+# nothing of theirs in ~ itself.
+L=$HOME/.mise/langs
+export GOPATH=$L/go                                  # modules, `go install`
+export CARGO_HOME=$L/cargo RUSTUP_HOME=$L/rustup     # rust (mise uses rustup)
+export UV_PYTHON_INSTALL_DIR=$L/uv/python UV_TOOL_DIR=$L/uv/tools UV_TOOL_BIN_DIR=$L/uv/bin
+export PYTHONUSERBASE=$L/python                      # pip --user
+export NIMBLE_DIR=$L/nimble
+export NPM_CONFIG_CACHE=$L/npm                       # node's globals already sit in mise's node
+# What each language installs as commands, then mise's shims in front of all (each
+# goes to the front, so the last one wins), which also work outside a shell
+# (launcher, editor).
+for d in "$NIMBLE_DIR/bin" "$PYTHONUSERBASE/bin" "$UV_TOOL_BIN_DIR" "$CARGO_HOME/bin" "$GOPATH/bin" "$HOME/.mise/shims"; do
+    case ":$PATH:" in *":$d:"*) ;; *) PATH=$d:$PATH ;; esac
+done
+unset L d
+export PATH
+
+export EDITOR=nvim VISUAL=nvim PAGER=less LESS=-FRi
+export MANPAGER='nvim +Man!'
+# rg follows symlinks (the dots are links into ~/.dots)
+export RIPGREP_CONFIG_PATH=$HOME/.config/ripgrep/config
+# Additions from other packages (rice: colours; the desktop: its session), one file each
+for f in "$HOME"/.config/env.d/*.sh; do
+    [ -r "$f" ] && . "$f"
+done
+unset f
